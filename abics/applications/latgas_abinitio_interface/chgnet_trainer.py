@@ -126,7 +126,10 @@ class CHGNetTrainer(TrainerBase):
         xsfdir = str(pathlib.Path(xsfdir).resolve())
         if os.path.exists(generate_dir):
             shutil.rmtree(generate_dir)
-        shutil.copytree(self.generate_inputdir, generate_dir)
+        # The generate step only writes the training data, so its input
+        # directory is optional.
+        if os.path.isdir(self.generate_inputdir):
+            shutil.copytree(self.generate_inputdir, generate_dir)
         os.makedirs(generate_dir, exist_ok=True)
         self.generate_dir = generate_dir
         os.chdir(generate_dir)

@@ -156,10 +156,21 @@ class SevennetTrainer(TrainerBase):
         os.makedirs(baseinput, exist_ok=True)
         shutil.copy(os.path.join(train_dir,"input.yaml"),baseinput)
         os.chdir(train_dir)
-        checkpoint_files = [f for f in os.listdir() if f.startswith("checkpoint_") and f.endswith(".pth")]
-        checkpoint_nums = [int(f.replace("checkpoint_", "").replace(".pth", "")) for f in checkpoint_files]
-        max_checkpoint_num = max(checkpoint_nums)
-        checkpoint_file = f"checkpoint_{max_checkpoint_num}.pth"
+        # Use the checkpoint of the last epoch (checkpoint_<N>.pth). SevenNet
+        # also writes checkpoint_best.pth, which is used only when no numbered
+        # checkpoint exists.
+        checkpoint_nums = []
+        for f in os.listdir():
+            if f.startswith("checkpoint_") and f.endswith(".pth"):
+                num = f[len("checkpoint_"):-len(".pth")]
+                if num.isdigit():
+                    checkpoint_nums.append(int(num))
+        if checkpoint_nums:
+            checkpoint_file = f"checkpoint_{max(checkpoint_nums)}.pth"
+        elif os.path.exists("checkpoint_best.pth"):
+            checkpoint_file = "checkpoint_best.pth"
+        else:
+            raise RuntimeError("no SevenNet checkpoint file found in " + os.getcwd())
         #subprocess.run(["sevenn_get_model", checkpoint_file], check=True)
         #shutil.copy("deployed_serial.pt", os.path.join(baseinput, "deployed.pt"))
         shutil.copy(checkpoint_file, os.path.join(baseinput, "deployed.pth"))

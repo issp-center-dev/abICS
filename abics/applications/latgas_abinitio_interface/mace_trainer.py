@@ -103,7 +103,10 @@ class MaceTrainer(TrainerBase):
         xsfdir = str(pathlib.Path(xsfdir).resolve())
         if os.path.exists(generate_dir):
             shutil.rmtree(generate_dir)
-        shutil.copytree(self.generate_inputdir, generate_dir)
+        # The generate step only writes the training data, so its input
+        # directory is optional.
+        if os.path.isdir(self.generate_inputdir):
+            shutil.copytree(self.generate_inputdir, generate_dir)
         os.makedirs(generate_dir, exist_ok=True)
         self.generate_dir = generate_dir
         os.chdir(generate_dir)
@@ -113,7 +116,10 @@ class MaceTrainer(TrainerBase):
         ]
         ases = [xsf_to_ase(xsf) for xsf in xsf_paths]
         for ase_ in ases:
-            ase_.info["energy_mace"] = ase_.get_potential_energy()
+            energy = ase_.get_potential_energy()
+            ase_.info["energy_mace"] = energy
+            # Recent MACE versions read the energy from REF_energy by default.
+            ase_.info["REF_energy"] = energy
         #generate structure.xyz
         ase.io.write("structure.xyz", ases)
         self.generate_outputdir = os.getcwd()
