@@ -311,6 +311,15 @@ class RunMpispawnReady(Run):
         return 0
 
 
+def _relative_to(arg: str, directory: str) -> str:
+    """Return ``arg`` relative to ``directory`` if it is a path inside it."""
+    if os.path.isabs(arg):
+        directory = os.path.abspath(directory)
+        if os.path.commonpath([os.path.abspath(arg), directory]) == directory:
+            return os.path.relpath(arg, directory)
+    return arg
+
+
 class RunMpispawnWrapper(Run):
     """
     Invoker via mpi_comm_spawn
@@ -395,13 +404,22 @@ class RunMpispawnWrapper(Run):
 
         if self.commrank == 0:
 
+            # Run each solver inside its own run directory and pass paths in
+            # that directory relative to it. OpenMX, for example, joins
+            # System.CurrrentDirectory with the input file name given on the
+            # command line, so an absolute input path makes it fail.
             wrappers = [
-                "rm -f {checkfile}; {solvername} {cl_args}; echo $? > {checkfile}".format(
-                    checkfile=shlex.quote(os.path.join(output_dir, checkfilename)),
+                # Write the exit status to a temporary file and rename it so
+                # that the check file never exists with incomplete contents.
+                "cd {rundir} && rm -f {checkfile}; {solvername} {cl_args}; echo $? > {checkfile}.tmp && mv {checkfile}.tmp {checkfile}".format(
+                    rundir=shlex.quote(rundir),
+                    checkfile=shlex.quote(os.path.join(rundir, checkfilename)),
                     solvername=self.path_to_solver,
-                    cl_args=" ".join(map(shlex.quote, cl_args)),
+                    cl_args=" ".join(
+                        shlex.quote(_relative_to(arg, rundir)) for arg in cl_args
+                    ),
                 )
-                for cl_args in cl_argslist
+                for cl_args, rundir in zip(cl_argslist, solverrundirs)
             ]
 
             start = timer()
@@ -429,13 +447,20 @@ class RunMpispawnWrapper(Run):
                 " for " + solver_name + "execution",
             )
 
-            # if len(failed_dir) != 0:
-            #     print(
-            #         solver_name + " failed in directories: \n " + "\n".join(failed_dir)
-            #     )
-            #     sys.stdout.flush()
-            #     if rerun == 0:
-            #         MPI.COMM_WORLD.Abort()
+            # The wrapper stores the exit status of the solver in the check
+            # file. Stop here if a solver failed: otherwise reading its missing
+            # output raises on some ranks while the others wait forever.
+            for rundir in solverrundirs:
+                with open(os.path.join(rundir, checkfilename)) as f:
+                    status = f.read().strip()
+                if status != "0":
+                    failed_dir.append("{} (exit status {})".format(rundir, status))
+            if len(failed_dir) != 0:
+                print(
+                    solver_name + " failed in directories: \n " + "\n ".join(failed_dir)
+                )
+                sys.stdout.flush()
+                MPI.COMM_WORLD.Abort(1)
         self.comm.Barrier()
 
         # Rerun if Solver failed
