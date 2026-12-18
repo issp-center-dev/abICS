@@ -409,7 +409,9 @@ class RunMpispawnWrapper(Run):
             # System.CurrrentDirectory with the input file name given on the
             # command line, so an absolute input path makes it fail.
             wrappers = [
-                "cd {rundir} && rm -f {checkfile}; {solvername} {cl_args}; echo $? > {checkfile}".format(
+                # Write the exit status to a temporary file and rename it so
+                # that the check file never exists with incomplete contents.
+                "cd {rundir} && rm -f {checkfile}; {solvername} {cl_args}; echo $? > {checkfile}.tmp && mv {checkfile}.tmp {checkfile}".format(
                     rundir=shlex.quote(rundir),
                     checkfile=shlex.quote(os.path.join(rundir, checkfilename)),
                     solvername=self.path_to_solver,
@@ -445,13 +447,20 @@ class RunMpispawnWrapper(Run):
                 " for " + solver_name + "execution",
             )
 
-            # if len(failed_dir) != 0:
-            #     print(
-            #         solver_name + " failed in directories: \n " + "\n".join(failed_dir)
-            #     )
-            #     sys.stdout.flush()
-            #     if rerun == 0:
-            #         MPI.COMM_WORLD.Abort()
+            # The wrapper stores the exit status of the solver in the check
+            # file. Stop here if a solver failed: otherwise reading its missing
+            # output raises on some ranks while the others wait forever.
+            for rundir in solverrundirs:
+                with open(os.path.join(rundir, checkfilename)) as f:
+                    status = f.read().strip()
+                if status != "0":
+                    failed_dir.append("{} (exit status {})".format(rundir, status))
+            if len(failed_dir) != 0:
+                print(
+                    solver_name + " failed in directories: \n " + "\n ".join(failed_dir)
+                )
+                sys.stdout.flush()
+                MPI.COMM_WORLD.Abort(1)
         self.comm.Barrier()
 
         # Rerun if Solver failed
