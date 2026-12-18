@@ -1,0 +1,16 @@
+name: spinel
+foundation_model: "small"
+seed: 2024
+train_file: structure.xyz
+swa: yes
+start_swa: 1200
+max_num_epochs: 5
+device: cpu
+E0s:
+  8: -2042.0
+  12: -1750.0
+  13: -1750.0
+energy_weight: 1.0
+forces_weight: 0.0
+stress_weight: 0.0
+multiheads_finetuning: False

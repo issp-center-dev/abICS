@@ -7,6 +7,8 @@ Sampling using other machine learning models
 In abICS, in addition to the aenet, it is possible to perform sampling using 
 other machine learning models such as NequIP, Allegro, MLIP-3, SevenNet, MACE, and CHGNet.
 This section explains how to train and sample using each model.
+Example input files for each model (``input-<model>.toml`` and the input directory for training)
+are in ``examples/active_learning_qe/``.
 
 Sampling with NequIP
 ----------------------------------------------
