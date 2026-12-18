@@ -185,6 +185,51 @@ MLIP-3
 
   - Place the input file for MLIP-3 ``input.almtp`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[trainer]`` section.
 
+SevenNet
+********
+
+- URL : https://github.com/MDIL-SNU/SevenNet
+
+- Checked with SevenNet 0.10.1. Sampling with a pretrained model has also been checked with SevenNet 0.13.0.
+
+- Requires ``torch<2.16`` (SevenNet does not work with torch 2.16 or later).
+
+- Reference file (for specific examples of reference files, see the tutorial)
+
+  - When using a pretrained model: only the abICS ``input.toml`` is needed.
+
+  - When training a model: place the SevenNet input file ``input.yaml`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[train]`` section.
+
+MACE
+****
+
+- URL : https://github.com/ACEsuit/mace
+
+- Checked with MACE 0.3.8. Sampling with a pretrained model has also been checked with mace-torch 0.3.17.
+
+- Requires ``torch<2.16`` (MACE does not work with torch 2.16 or later).
+
+- Reference file (for specific examples of reference files, see the tutorial)
+
+  - When using a pretrained model: only the abICS ``input.toml`` is needed.
+
+  - When training a model: place the MACE input file ``input.yaml`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[train]`` section.
+
+CHGNet
+******
+
+- URL : https://chgnet.lbl.gov/
+
+- Checked with CHGNet 0.3.8. Sampling with a pretrained model has also been checked with CHGNet 0.4.2.
+
+- Reference file (for specific examples of reference files, see the tutorial)
+
+  - When using a pretrained model: only the abICS ``input.toml`` is needed.
+
+  - When training a model: place an input file ``input.yaml`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[train]`` section.
+
+    - This ``input.yaml`` is not a CHGNet input file; its format is defined by abICS. See the tutorial for details.
+
 Creating a set of training data
 --------------------------------
 

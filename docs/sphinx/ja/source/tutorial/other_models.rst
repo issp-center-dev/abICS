@@ -5,7 +5,7 @@
 *************************************
 
 abICSでは、機械学習モデルとして、aenet以外にも、
-NequIP, MLIP-3を利用したサンプリングが可能となっています。
+NequIP, Allegro, MLIP-3, SevenNet, MACE, CHGNetを利用したサンプリングが可能となっています。
 本項では、それぞれのモデルの学習およびサンプリングの方法について説明します。
 
 NequIPを利用したサンプリング
@@ -326,13 +326,22 @@ SevenNetのインストール
 
     $ python3 -m pip install sevenn
 
+.. note::
+
+   torch 2.16 では ``torch.jit.script`` が削除されましたが、SevenNet はインポート時にこれを利用するため、
+   現状では ``torch<2.16`` の環境が必要です。
+
+   .. code-block:: bash
+
+      $ python3 -m pip install "torch<2.16" sevenn
+
 学習済みモデルの利用
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 SevenNetでは、モデルを学習してからサンプリングを行う事以外に、
 学習済みモデルを利用してサンプリングを行う事も可能です。
 
-学習済みモデルを用いる場合は、 ``[sanmping.solver]`` セクションを下記のように設定します。
+学習済みモデルを用いる場合は、 ``[sampling.solver]`` セクションを下記のように設定します。
 
 .. code-block:: toml
 
@@ -340,13 +349,19 @@ SevenNetでは、モデルを学習してからサンプリングを行う事以
    type = 'sevennet'
    perturb = 0.0
 
+利用する学習済みモデルは ``pretrained`` で指定できます (デフォルト値: ``'7net-0'``)。
+指定できるモデル名については SevenNet のドキュメントを参照してください。
+デフォルトでは、各配置について構造最適化を行ってからエネルギーを評価します (``relax``, ``fmax`` で制御できます)。
+GPU を利用する場合は ``device = 'cuda'`` を指定してください。
+各パラメータの詳細は :doc:`../inputfiles/parameter_solver` を参照してください。
+
 サンプリングの方法については、aenetと同様です。
 
 モデル学習から実行する場合
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 モデルの学習から実行する場合は、 ``[train]`` セクションを適切に設定の上で、
-``[sanmping.solver]`` セクションに、
+``[sampling.solver]`` セクションに、
 ``use_pretrained = false`` を追加する必要があります。
 ``relax = false`` とする事で、構造の最適化を行わずにサンプリングを行う事も可能です。
 
@@ -361,7 +376,7 @@ SevenNetでは、モデルを学習してからサンプリングを行う事以
    [train]
    type = 'sevennet'
    base_input_dir = './sevennet_train_input'
-   exe_command = ['', 'sevenn']
+   exe_command = { train = 'sevenn' }
    vac_map = []
    restart = false
 
@@ -443,27 +458,36 @@ SevenNetでは、モデルを学習してからサンプリングを行う事以
 
 モデル学習、サンプリングの方法に関してはaenetと同様です。
 
-Maceを利用したサンプリング
+MACEを利用したサンプリング
 ----------------------------------------------
 
-Maceのインストール
+MACEのインストール
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``mace`` の利用には、 Maceのインストールが必要です。
+``mace`` の利用には、 MACE (PyPI パッケージ名 ``mace-torch``) のインストールが必要です。
 
 下記コマンドにてインストールします。
 
 .. code-block:: bash
 
-    $ python3 -m pip install mace
+    $ python3 -m pip install mace-torch
 
-モデル学習から実行する場合
+.. note::
+
+   torch 2.16 では ``torch.jit.script`` が削除されましたが、MACE が依存する e3nn はインポート時にこれを利用するため、
+   現状では ``torch<2.16`` の環境が必要です。
+
+   .. code-block:: bash
+
+      $ python3 -m pip install "torch<2.16" mace-torch
+
+学習済みモデルの利用
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Maceでは、モデルを学習してからサンプリングを行う事以外に、
+MACEでは、モデルを学習してからサンプリングを行う事以外に、
 学習済みモデルを利用してサンプリングを行う事も可能です。
 
-学習済みモデルを用いる場合は、 ``[sanmping.solver]`` セクションを下記のように設定します。
+学習済みモデルを用いる場合は、 ``[sampling.solver]`` セクションを下記のように設定します。
 
 .. code-block:: toml
 
@@ -471,13 +495,16 @@ Maceでは、モデルを学習してからサンプリングを行う事以外�
    type = 'mace'
    perturb = 0.0
 
+この場合、MACE の基盤モデル MACE-MP (``mace_mp`` のデフォルトモデル) が利用されます。
+モデルは初回利用時にダウンロードされます。
+
 サンプリングの方法については、aenetと同様です。
 
 モデル学習から実行する場合
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 モデルの学習から実行する場合は、 ``[train]`` セクションを適切に設定の上で、
-``[sanmping.solver]`` セクションに、
+``[sampling.solver]`` セクションに、
 ``use_pretrained = false`` を追加する必要があります。
 ``relax = false`` とする事で、構造の最適化を行わずにサンプリングを行う事も可能です。
 
@@ -492,13 +519,13 @@ Maceでは、モデルを学習してからサンプリングを行う事以外�
    [train]
    type = 'mace'
    base_input_dir = './mace_train_input'
-   exe_command = ['', 'mace_run_train']
+   exe_command = { train = 'mace_run_train' }
    vac_map = []
    restart = false
 
-また、Maceのインプットファイル ``input.yaml`` を ``mace_train_input/train`` ディレクトリに作成します。
+また、MACEのインプットファイル ``input.yaml`` を ``mace_train_input/train`` ディレクトリに作成します。
 ここではコマンドmace_run_trainのインプットファイルを作成しています。
-各パラメータの詳しい説明はMaceのドキュメントを参照してください。
+各パラメータの詳しい説明はMACEのドキュメントを参照してください。
 
 .. code-block:: yaml
 
@@ -540,7 +567,7 @@ CHGNetのインストール
 CHGNetでは、モデルを学習してからサンプリングを行う事以外に、
 学習済みモデルを利用してサンプリングを行う事も可能です。
 
-学習済みモデルを用いる場合は、 ``[sanmping.solver]`` セクションを下記のように設定します。
+学習済みモデルを用いる場合は、 ``[sampling.solver]`` セクションを下記のように設定します。
 
 .. code-block:: toml
 
@@ -548,13 +575,15 @@ CHGNetでは、モデルを学習してからサンプリングを行う事以�
    type = 'chgnet'
    perturb = 0.0
 
+この場合、CHGNet 付属の学習済みモデル (``CHGNet.load()`` で読み込まれるモデル) が利用されます。
+
 サンプリングの方法については、aenetと同様です。
 
 モデル学習から実行する場合
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 モデルの学習から実行する場合は、 ``[train]`` セクションを適切に設定の上で、
-``[sanmping.solver]`` セクションに、
+``[sampling.solver]`` セクションに、
 ``use_pretrained = false`` を追加する必要があります。
 ``relax = false`` とする事で、構造の最適化を行わずにサンプリングを行う事も可能です。
 
@@ -569,9 +598,12 @@ CHGNetでは、モデルを学習してからサンプリングを行う事以�
    [train]
    type = 'chgnet'
    base_input_dir = './chgnet_train_input'
-   exe_command = ['', 'chgnet']
+   exe_command = { train = '' }
    vac_map = []
    restart = false
+
+CHGNet の学習は外部コマンドではなく abICS 内部で実行されるため、 ``exe_command`` の値は使われません
+(ただし ``exe_command`` キー自体は省略できません)。
 
 また、CHGNetのインプットファイル ``input.yaml`` を ``chgnet_train_input/train`` ディレクトリに作成します。
 

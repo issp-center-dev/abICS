@@ -185,7 +185,9 @@ SevenNet
 
 - URL : https://github.com/MDIL-SNU/SevenNet
 
-- SevenNet 0.10.1 で動作確認済。
+- SevenNet 0.10.1 で動作確認済。学習済みモデルを用いたサンプリングは SevenNet 0.13.0 でも確認しています。
+
+- torch 2.16 以降では動作しないため、 ``torch<2.16`` の環境が必要です。
 
 - 参照ファイル(参照ファイルの具体例についてはチュートリアル参照)
 
@@ -193,25 +195,27 @@ SevenNet
 
   - 学習を行う場合: SevenNetのinputファイル ``input.yaml`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
 
-Mace
+MACE
 ***********
 
 - URL : https://github.com/ACEsuit/mace
 
-- Mace 0.3.8 で動作確認済。
+- MACE 0.3.8 で動作確認済。学習済みモデルを用いたサンプリングは mace-torch 0.3.17 でも確認しています。
+
+- torch 2.16 以降では動作しないため、 ``torch<2.16`` の環境が必要です。
 
 - 参照ファイル(参照ファイルの具体例についてはチュートリアル参照)
 
   - 学習済みモデルを使用する場合: abicsのinput.tomlだけで問題ありません
 
-  - 学習を行う場合: Maceのinputファイル ``input.yaml`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
+  - 学習を行う場合: MACEのinputファイル ``input.yaml`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
 
 CHGNet
 ***********
 
 - URL : https://chgnet.lbl.gov/
 
-- CHGNet 0.3.8 で動作確認済。
+- CHGNet 0.3.8 で動作確認済。学習済みモデルを用いたサンプリングは CHGNet 0.4.2 でも確認しています。
 
 - 参照ファイル(参照ファイルの具体例についてはチュートリアル参照)
 

@@ -53,7 +53,7 @@ Keywords
    **Format :** str
 
    **Description :**
-   The solver type (``OpenMX, QE, VASP, aenet, aenetPyLammps, nequip, allegro, mlip_3, potts``).
+   The solver type (``OpenMX, QE, VASP, aenet, aenetPyLammps, nequip, allegro, mlip_3, sevennet, mace, chgnet, potts``).
    When ``potts``, the following parameters are not used.
 
 -  ``path``
@@ -87,6 +87,41 @@ Keywords
    Specify atomic species to "ignore" in neural network models such as ``aenet``. For those that always have an occupancy of 1, it is computationally more efficient to ignore their presence when training and evaluating neural network models.
 
   
+-  ``use_pretrained`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+
+   **Format :** bool
+
+   **Description :**
+   If ``true``, use the pretrained model distributed with each package. If ``false``, use the model trained by ``abics_train``, which is read from ``base_input_dir``. The default value is true.
+
+-  ``pretrained`` (Only for ``type = "sevennet"``)
+
+   **Format :** str
+
+   **Description :**
+   Name of the SevenNet pretrained model used when ``use_pretrained = true``. The default value is "7net-0".
+
+-  ``relax`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+
+   **Format :** bool
+
+   **Description :**
+   If ``true``, relax the atomic positions with the BFGS method before evaluating the energy. The default value is true.
+
+-  ``fmax`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+
+   **Format :** float
+
+   **Description :**
+   Convergence threshold of the structure relaxation: the maximum force on any atom (eV/Å). Used only when ``relax = true``. The default value is 0.1.
+
+-  ``device`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+
+   **Format :** str
+
+   **Description :**
+   Device on which the model is evaluated (e.g. ``"cpu"``, ``"cuda"``). The default value is "cpu".
+
 -  ``run_scheme`` (Only for ``sampling.solver``)
 
    **Format :** str
