@@ -364,7 +364,9 @@ Training a model before sampling
 
 To train a model before sampling, set up the ``[train]`` section and add
 ``use_pretrained = false`` to the ``[sampling.solver]`` section.
-Setting ``relax = false`` skips the structure relaxation during sampling.
+The example below sets ``relax = false``, which skips the structure relaxation during sampling.
+When the training data contain energies but no forces, the forces of the trained model are not reliable,
+and with ``relax = true`` (the default) the relaxation may not converge.
 
 .. code-block:: toml
 
@@ -373,6 +375,7 @@ Setting ``relax = false`` skips the structure relaxation during sampling.
    perturb = 0.0
    base_input_dir = './baseinput_sevennet'
    use_pretrained = false
+   relax = false
 
    [train]
    type = 'sevennet'
@@ -507,7 +510,9 @@ Training a model before sampling
 
 To train a model before sampling, set up the ``[train]`` section and add
 ``use_pretrained = false`` to the ``[sampling.solver]`` section.
-Setting ``relax = false`` skips the structure relaxation during sampling.
+The example below sets ``relax = false``, which skips the structure relaxation during sampling.
+When the training data contain energies but no forces, the forces of the trained model are not reliable,
+and with ``relax = true`` (the default) the relaxation may not converge.
 
 .. code-block:: toml
 
@@ -516,6 +521,7 @@ Setting ``relax = false`` skips the structure relaxation during sampling.
    perturb = 0.0
    base_input_dir = './baseinput_mace'
    use_pretrained = false
+   relax = false
 
    [train]
    type = 'mace'
@@ -545,6 +551,11 @@ see the MACE documentation for details of each parameter.
    energy_weight: 1.0
    forces_weight: 0.0
    stress_weight: 0.0
+   multiheads_finetuning: False
+
+With recent versions of MACE, specifying ``foundation_model`` by default enables multi-head fine-tuning,
+which also trains on the data of the foundation model (Materials Project) and is very slow on a CPU.
+The example above sets ``multiheads_finetuning: False`` to fine-tune on the prepared data only.
 
 The procedure of model training and sampling is the same as aenet.
 
@@ -586,7 +597,9 @@ Training a model before sampling
 
 To train a model before sampling, set up the ``[train]`` section and add
 ``use_pretrained = false`` to the ``[sampling.solver]`` section.
-Setting ``relax = false`` skips the structure relaxation during sampling.
+The example below sets ``relax = false``, which skips the structure relaxation during sampling.
+When the training data contain energies but no forces, the forces of the trained model are not reliable,
+and with ``relax = true`` (the default) the relaxation may not converge.
 
 .. code-block:: toml
 
@@ -595,6 +608,7 @@ Setting ``relax = false`` skips the structure relaxation during sampling.
    perturb = 0.0
    base_input_dir = './baseinput_chgnet'
    use_pretrained = false
+   relax = false
 
    [train]
    type = 'chgnet'

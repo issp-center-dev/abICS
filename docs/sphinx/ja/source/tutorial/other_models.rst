@@ -363,7 +363,9 @@ GPU を利用する場合は ``device = 'cuda'`` を指定してください。
 モデルの学習から実行する場合は、 ``[train]`` セクションを適切に設定の上で、
 ``[sampling.solver]`` セクションに、
 ``use_pretrained = false`` を追加する必要があります。
-``relax = false`` とする事で、構造の最適化を行わずにサンプリングを行う事も可能です。
+下の例では ``relax = false`` として、構造最適化を行わずにサンプリングしています。
+学習データがエネルギーのみで原子に働く力を含まない場合、学習したモデルの力は信頼できず、
+``relax = true`` (デフォルト) では構造最適化が収束しないことがあります。
 
 .. code-block:: toml
 
@@ -372,6 +374,7 @@ GPU を利用する場合は ``device = 'cuda'`` を指定してください。
    perturb = 0.0
    base_input_dir = './baseinput_sevennet'
    use_pretrained = false
+   relax = false
 
    [train]
    type = 'sevennet'
@@ -506,7 +509,9 @@ MACEでは、モデルを学習してからサンプリングを行う事以外�
 モデルの学習から実行する場合は、 ``[train]`` セクションを適切に設定の上で、
 ``[sampling.solver]`` セクションに、
 ``use_pretrained = false`` を追加する必要があります。
-``relax = false`` とする事で、構造の最適化を行わずにサンプリングを行う事も可能です。
+下の例では ``relax = false`` として、構造最適化を行わずにサンプリングしています。
+学習データがエネルギーのみで原子に働く力を含まない場合、学習したモデルの力は信頼できず、
+``relax = true`` (デフォルト) では構造最適化が収束しないことがあります。
 
 .. code-block:: toml
 
@@ -515,6 +520,7 @@ MACEでは、モデルを学習してからサンプリングを行う事以外�
    perturb = 0.0
    base_input_dir = './baseinput_mace'
    use_pretrained = false
+   relax = false
 
    [train]
    type = 'mace'
@@ -544,6 +550,11 @@ MACEでは、モデルを学習してからサンプリングを行う事以外�
    energy_weight: 1.0
    forces_weight: 0.0
    stress_weight: 0.0
+   multiheads_finetuning: False
+
+最近の MACE では、 ``foundation_model`` を指定すると基盤モデルの学習データ (Materials Project) も
+あわせて学習するマルチヘッドのファインチューニングが既定になっており、CPU では非常に時間がかかります。
+上の例では ``multiheads_finetuning: False`` として、用意したデータのみでファインチューニングしています。
 
 モデル学習、サンプリングの方法に関してはaenetと同様です。
 
@@ -585,7 +596,9 @@ CHGNetでは、モデルを学習してからサンプリングを行う事以�
 モデルの学習から実行する場合は、 ``[train]`` セクションを適切に設定の上で、
 ``[sampling.solver]`` セクションに、
 ``use_pretrained = false`` を追加する必要があります。
-``relax = false`` とする事で、構造の最適化を行わずにサンプリングを行う事も可能です。
+下の例では ``relax = false`` として、構造最適化を行わずにサンプリングしています。
+学習データがエネルギーのみで原子に働く力を含まない場合、学習したモデルの力は信頼できず、
+``relax = true`` (デフォルト) では構造最適化が収束しないことがあります。
 
 .. code-block:: toml
 
@@ -594,6 +607,7 @@ CHGNetでは、モデルを学習してからサンプリングを行う事以�
    perturb = 0.0
    base_input_dir = './baseinput_chgnet'
    use_pretrained = false
+   relax = false
 
    [train]
    type = 'chgnet'
