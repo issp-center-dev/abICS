@@ -5,8 +5,10 @@ Sampling using other machine learning models
 ***********************************************
 
 In abICS, in addition to the aenet, it is possible to perform sampling using 
-other machine learning models such as NequIP, Allegro, and MLIP-3.
+other machine learning models such as NequIP, Allegro, MLIP-3, SevenNet, MACE, and CHGNet.
 This section explains how to train and sample using each model.
+Example input files for each model (``input-<model>.toml`` and the input directory for training)
+are in ``examples/active_learning_qe/``.
 
 Sampling with NequIP
 ----------------------------------------------
@@ -315,3 +317,345 @@ Also, create the MLIP-3 input file ``input.almtp`` in the ``mlip_3_train_input/t
 
 
 The procedure of model learning and sampling is the same as aenet.
+
+Sampling with SevenNet
+----------------------------------------------
+
+Installation of SevenNet
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To use ``sevennet``, SevenNet must be installed.
+
+.. code-block:: bash
+
+    $ python3 -m pip install sevenn
+
+.. note::
+
+   torch 2.16 removed ``torch.jit.script``, which SevenNet still calls at import time,
+   so ``torch<2.16`` is currently required.
+
+   .. code-block:: bash
+
+      $ python3 -m pip install "torch<2.16" sevenn
+
+Using a pretrained model
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With SevenNet, sampling can be performed with a pretrained model,
+in addition to training a model first and then sampling with it.
+
+To use a pretrained model, set the ``[sampling.solver]`` section as follows.
+
+.. code-block:: toml
+
+   [sampling.solver]
+   type = 'sevennet'
+   perturb = 0.0
+
+The pretrained model can be selected with ``pretrained`` (default: ``'7net-0'``);
+see the SevenNet documentation for the available model names.
+Each configuration is relaxed before its energy is evaluated by default (controlled by ``relax`` and ``fmax``).
+To run on a GPU, set ``device = 'cuda'``.
+See :doc:`../inputfiles/parameter_solver` for details of these parameters.
+
+The sampling procedure is the same as for aenet.
+
+Training a model before sampling
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To train a model before sampling, set up the ``[train]`` section and add
+``use_pretrained = false`` to the ``[sampling.solver]`` section.
+The example below sets ``relax = false``, which skips the structure relaxation during sampling.
+When the training data contain energies but no forces, the forces of the trained model are not reliable,
+and with ``relax = true`` (the default) the relaxation may not converge.
+
+.. code-block:: toml
+
+   [sampling.solver]
+   type = 'sevennet'
+   perturb = 0.0
+   base_input_dir = './baseinput_sevennet'
+   use_pretrained = false
+   relax = false
+
+   [train]
+   type = 'sevennet'
+   base_input_dir = './sevennet_train_input'
+   exe_command = { train = 'sevenn' }
+   vac_map = []
+   restart = false
+
+Also, create the SevenNet input file ``input.yaml`` in the ``sevennet_train_input/train`` directory.
+This is the input file for the ``sevenn`` command;
+see the SevenNet documentation for details of each parameter.
+
+.. code-block:: yaml
+
+   model:  # model keys should be consistent except for train_* keys
+       chemical_species: 'Auto'
+       cutoff: 5.0
+       channel: 128
+       is_parity: False
+       lmax: 2
+       num_convolution_layer: 5
+       irreps_manual:
+           - "128x0e"
+           - "128x0e+64x1e+32x2e"
+           - "128x0e+64x1e+32x2e"
+           - "128x0e+64x1e+32x2e"
+           - "128x0e+64x1e+32x2e"
+           - "128x0e"
+
+       weight_nn_hidden_neurons: [64, 64]
+       radial_basis:
+           radial_basis_name: 'bessel'
+           bessel_basis_num: 8
+       cutoff_function:
+           cutoff_function_name: 'XPLOR'
+           cutoff_on: 4.5
+       self_connection_type: 'linear'
+
+       train_shift_scale: False   # customizable (True | False)
+       train_denominator: False   # customizable (True | False)
+
+   train:  # Customizable
+       random_seed: 1
+       is_train_stress: False
+       epoch: 5
+
+       optimizer: 'adam'
+       optim_param:
+           lr: 0.004
+       scheduler: 'exponentiallr'
+       scheduler_param:
+           gamma: 0.99
+
+       force_loss_weight: 0.1
+       stress_loss_weight: 1e-06
+
+       per_epoch: 1  # Generate checkpoints every this epoch
+
+       # ['target y', 'metric']
+       # Target y: TotalEnergy, Energy, Force, Stress, Stress_GPa, TotalLoss
+       # Metric  : RMSE, MAE, or Loss
+       error_record:
+           - ['Energy', 'RMSE']
+           - ['TotalLoss', 'None']
+
+       continue:
+           reset_optimizer: True
+           reset_scheduler: True
+           reset_epoch: True
+           checkpoint: 'SevenNet-0_11July2024'
+
+   data:  # Customizable
+       batch_size: 4
+       data_divide_ratio: 0.1
+
+       # SevenNet automatically matches data format from its filename.
+       # For those not `structure_list` or `.pt` files, assumes it is ASE readable
+       # In this case, below arguments are directly passed to `ase.io.read`
+       data_format_args:
+           index: ':'                                # see `https://wiki.fysik.dtu.dk/ase/ase/io/io.html` for more valid arguments
+
+       # validset is needed if you want '_best.pth' during training. If not, both validset and testset is optional.
+       load_trainset_path: ['./structure.xyz']  # Example of using ase as data_format, support multiple files and expansion(*)
+
+The procedure of model training and sampling is the same as aenet.
+
+Sampling with MACE
+----------------------------------------------
+
+Installation of MACE
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To use ``mace``, MACE must be installed (the PyPI package name is ``mace-torch``).
+
+.. code-block:: bash
+
+    $ python3 -m pip install mace-torch
+
+.. note::
+
+   torch 2.16 removed ``torch.jit.script``, which e3nn (a MACE dependency) still calls at import time,
+   so ``torch<2.16`` is currently required.
+
+   .. code-block:: bash
+
+      $ python3 -m pip install "torch<2.16" mace-torch
+
+Using a pretrained model
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With MACE, sampling can be performed with a pretrained model,
+in addition to training a model first and then sampling with it.
+
+To use a pretrained model, set the ``[sampling.solver]`` section as follows.
+
+.. code-block:: toml
+
+   [sampling.solver]
+   type = 'mace'
+   perturb = 0.0
+
+In this case the MACE-MP foundation model (the default model of ``mace_mp``) is used.
+The model is downloaded on first use.
+Each configuration is relaxed before its energy is evaluated by default (controlled by ``relax`` and ``fmax``).
+To run on a GPU, set ``device = 'cuda'``.
+See :doc:`../inputfiles/parameter_solver` for details of these parameters.
+
+The sampling procedure is the same as for aenet.
+
+Training a model before sampling
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To train a model before sampling, set up the ``[train]`` section and add
+``use_pretrained = false`` to the ``[sampling.solver]`` section.
+The example below sets ``relax = false``, which skips the structure relaxation during sampling.
+When the training data contain energies but no forces, the forces of the trained model are not reliable,
+and with ``relax = true`` (the default) the relaxation may not converge.
+
+.. code-block:: toml
+
+   [sampling.solver]
+   type = 'mace'
+   perturb = 0.0
+   base_input_dir = './baseinput_mace'
+   use_pretrained = false
+   relax = false
+
+   [train]
+   type = 'mace'
+   base_input_dir = './mace_train_input'
+   exe_command = { train = 'mace_run_train' }
+   vac_map = []
+   restart = false
+
+Also, create the MACE input file ``input.yaml`` in the ``mace_train_input/train`` directory.
+This is the input file for the ``mace_run_train`` command;
+see the MACE documentation for details of each parameter.
+
+.. code-block:: yaml
+
+   name: spinel
+   foundation_model: "small"
+   seed: 2024
+   train_file: structure.xyz
+   swa: yes
+   start_swa: 1200
+   max_num_epochs: 5
+   device: cpu
+   E0s:
+     8: -2042.0
+     12: -1750.0
+     13: -1750.0
+   energy_weight: 1.0
+   forces_weight: 0.0
+   stress_weight: 0.0
+   multiheads_finetuning: False
+
+With recent versions of MACE, specifying ``foundation_model`` by default enables multi-head fine-tuning,
+which also trains on the data of the foundation model (Materials Project) and is very slow on a CPU.
+The example above sets ``multiheads_finetuning: False`` to fine-tune on the prepared data only.
+
+The procedure of model training and sampling is the same as aenet.
+
+Sampling with CHGNet
+----------------------------------------------
+
+Installation of CHGNet
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To use ``chgnet``, CHGNet must be installed.
+
+.. code-block:: bash
+
+    $ python3 -m pip install chgnet
+
+Using a pretrained model
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With CHGNet, sampling can be performed with a pretrained model,
+in addition to training a model first and then sampling with it.
+
+To use a pretrained model, set the ``[sampling.solver]`` section as follows.
+
+.. code-block:: toml
+
+   [sampling.solver]
+   type = 'chgnet'
+   perturb = 0.0
+
+In this case the pretrained model shipped with CHGNet (the model loaded by ``CHGNet.load()``) is used.
+Each configuration is relaxed before its energy is evaluated by default (controlled by ``relax`` and ``fmax``).
+To run on a GPU, set ``device = 'cuda'``.
+See :doc:`../inputfiles/parameter_solver` for details of these parameters.
+
+The sampling procedure is the same as for aenet.
+
+Training a model before sampling
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To train a model before sampling, set up the ``[train]`` section and add
+``use_pretrained = false`` to the ``[sampling.solver]`` section.
+The example below sets ``relax = false``, which skips the structure relaxation during sampling.
+When the training data contain energies but no forces, the forces of the trained model are not reliable,
+and with ``relax = true`` (the default) the relaxation may not converge.
+
+.. code-block:: toml
+
+   [sampling.solver]
+   type = 'chgnet'
+   perturb = 0.0
+   base_input_dir = './baseinput_chgnet'
+   use_pretrained = false
+   relax = false
+
+   [train]
+   type = 'chgnet'
+   base_input_dir = './chgnet_train_input'
+   exe_command = { train = '' }
+   vac_map = []
+   restart = false
+
+CHGNet is trained inside abICS rather than by an external command, so the value of ``exe_command`` is not used
+(the ``exe_command`` key itself is still required).
+
+Also, create the CHGNet input file ``input.yaml`` in the ``chgnet_train_input/train`` directory.
+
+.. code-block:: yaml
+
+   finetuning : False
+   batch_size : 4
+   train_ratio : 0.9
+   val_ratio : 0.05
+   learning_rate : 0.004
+   epochs : 100
+   model_params:
+     atom_fea_dim : 8
+     bond_fea_dim : 8
+     angle_fea_dim : 8
+     num_radial : 9
+     num_angular : 9
+     num_conv : 2
+     atom_conv_hidden_dim : 4
+     bond_conv_hidden_dim : 4
+     mlp_hidden_dims :
+       - 16
+       - 16
+     atom_graph_cutoff : 7.5
+     bond_graph_cutoff : 6.0
+
+This input file sets the parameters for training CHGNet; its format is defined by abICS.
+The parameters are as follows.
+
+- finetuning : whether to fine-tune the pretrained model. Default: True
+- batch_size : batch size. Default: 4
+- train_ratio : fraction of the data used for training. Default: 0.9
+- val_ratio : fraction of the data used for validation. Default: 0.05
+- learning_rate : learning rate. Default: 0.01
+- epochs : number of epochs. Default: 5
+- model_params : used as the CHGNet model parameters when finetuning is False. See https://chgnet.lbl.gov/api#class-chgnet for the parameters.
+
+The procedure of model training and sampling is the same as aenet.

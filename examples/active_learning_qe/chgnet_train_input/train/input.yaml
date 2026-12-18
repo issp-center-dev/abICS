@@ -1,0 +1,20 @@
+finetuning : False
+batch_size : 4
+train_ratio : 0.9
+val_ratio : 0.05
+learning_rate : 0.004
+epochs : 100
+model_params:
+  atom_fea_dim : 8
+  bond_fea_dim : 8
+  angle_fea_dim : 8
+  num_radial : 9
+  num_angular : 9
+  num_conv : 2
+  atom_conv_hidden_dim : 4
+  bond_conv_hidden_dim : 4
+  mlp_hidden_dims :
+    - 16
+    - 16
+  atom_graph_cutoff : 7.5
+  bond_graph_cutoff : 6.0
