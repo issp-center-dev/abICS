@@ -10,4 +10,6 @@ which python3
 
 echo
 
-python3 -m pip install sevenn
+# torch 2.16 removed torch.jit.script, which sevenn still calls
+# at import time; keep torch below 2.16 until upstream catches up.
+python3 -m pip install "torch<2.16" sevenn
