@@ -11,3 +11,4 @@ Input files are provided in ``examples/active_learning_qe/`` .
 
    aenet
    other_models
+   examples
