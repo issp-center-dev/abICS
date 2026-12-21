@@ -3,7 +3,8 @@ abICS is a software framework for training a machine learning model to
 reproduce first-principles energies and then using the model to perform
 configurational sampling in disordered systems.
 Specific emphasis is placed on multi-component solid state systems such as metal and oxide alloys.
-The current version of abics can use neural network models implemented in aenet to be used as 
+The current version of abics can use neural network models implemented in aenet, NequIP, and
+Allegro, as well as moment tensor potentials implemented in MLIP-3, as
 the machine learning model. As of this moment, abICS can also generate Quantum Espresso, VASP, 
 and OpenMX input files for obtaining the reference training data for the machine learning model.
 
@@ -54,6 +55,16 @@ $ python3 -m pip install --user abics
 For details of `pip` , see the manual of `pip` by `python3 -m pip help install`
 
 If you want to install abICS from source, see [wiki page](https://github.com/issp-center-dev/abICS/wiki/Install)
+
+## Examples
+
+Input files are provided in the [`examples`](examples) directory.
+[`examples/potts`](examples/potts) (replica exchange Monte Carlo) and
+[`examples/potts_pamc`](examples/potts_pamc) (population annealing Monte Carlo)
+sample the Potts model built into abICS. They need no external solver and
+finish in about a minute, so they are a good place to start.
+The inputs for the active-learning tutorial of the manual are in
+[`examples/active_learning_qe`](examples/active_learning_qe).
 
 ## License
 
