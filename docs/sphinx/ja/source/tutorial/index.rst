@@ -10,3 +10,4 @@
 
    aenet
    other_models
+   examples
