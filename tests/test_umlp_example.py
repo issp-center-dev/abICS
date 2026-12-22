@@ -1,6 +1,6 @@
 """Check the example observer and reference-output failure handling.
 
-TorchSim tests are optional: normal abICS installations need no GPU packages.
+Output tests use ASE with mocked optimizers; no GPU packages or weights are needed.
 """
 import contextlib
 import importlib.util
@@ -46,14 +46,11 @@ class TestUmlpObserver(unittest.TestCase):
         self.assertEqual(observer.calc_DOI(structure), 1.0)
 
 
-HAS_TORCHSIM = (
-    sys.version_info >= (3, 12)
-    and importlib.util.find_spec('torch_sim') is not None
-    and importlib.util.find_spec('orb_models') is not None
-)
+# The example uses zip(strict=True), available from Python 3.10.
+HAS_ASE = sys.version_info >= (3, 10) and importlib.util.find_spec('ase') is not None
 
 
-@unittest.skipUnless(HAS_TORCHSIM, 'requires optional TorchSim example dependencies')
+@unittest.skipUnless(HAS_ASE, 'requires Python >=3.10 and ASE (no GPU packages)')
 class TestUmlpReferenceOutputs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -61,7 +58,6 @@ class TestUmlpReferenceOutputs(unittest.TestCase):
 
     def setUp(self):
         import ase.io
-        import torch
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
@@ -79,7 +75,7 @@ class TestUmlpReferenceOutputs(unittest.TestCase):
         self.summary = self.root / 'summary.json'
         self.argv = ['run_umlp_torchsim.py', '--rundirs', str(self.rundirs),
                      '--summary', str(self.summary), '--device', 'cpu']
-        self.model = SimpleNamespace(device=torch.device('cpu'), max_batch_seen=2,
+        self.model = SimpleNamespace(device=SimpleNamespace(type='cpu'), max_batch_seen=2,
                                      forward_calls=4)
 
     def run_with_results(self, converged=(True, True), energy=-10.0):
@@ -92,6 +88,7 @@ class TestUmlpReferenceOutputs(unittest.TestCase):
         with patch.object(sys, 'argv', self.argv), \
              patch.object(self.runner, 'load_model', return_value=self.model), \
              patch.object(self.runner, 'relax_batch', return_value=(final, records)), \
+             patch.object(self.runner.importlib.metadata, 'version', return_value='test'), \
              contextlib.redirect_stdout(io.StringIO()):
             self.runner.main()
 
@@ -141,3 +138,74 @@ class TestUmlpReferenceOutputs(unittest.TestCase):
              contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.runner.main()
         loader.assert_not_called()
+
+
+@unittest.skipUnless(HAS_ASE, 'requires Python >=3.10 and ASE (no GPU packages)')
+class TestAseReferenceOutputs(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.runner = load_module('umlp_ase_runner', 'run_umlp_ase.py')
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+        self.initial = (EXAMPLE / 'MgAl2O4.vasp').read_bytes()
+        (self.directory / 'structure.vasp').write_bytes(self.initial)
+
+    def run_with_energy(self, energy, converged=True):
+        import ase.io
+        from ase.calculators.singlepoint import SinglePointCalculator
+        atoms = ase.io.read(self.directory / 'structure.vasp')
+        calculator = SinglePointCalculator(atoms, energy=energy)
+        with patch.object(sys, 'argv', ['run_umlp_ase.py', str(self.directory)]), \
+             patch.object(self.runner, 'load_calculator', return_value=calculator), \
+             patch.object(self.runner, 'FIRE'), \
+             patch.object(self.runner, 'BFGS') as optimizer:
+            optimizer.return_value.run.return_value = converged
+            self.runner.main()
+
+    def assert_failure_outputs(self, reason):
+        self.assertFalse((self.directory / 'energy.dat').exists())
+        self.assertEqual((self.directory / 'structure.vasp').read_bytes(), self.initial)
+        self.assertTrue((self.directory / 'structure_unconverged.vasp').exists())
+        result = json.loads((self.directory / 'ase_relaxation.json').read_text())
+        self.assertFalse(result['converged'])
+        self.assertEqual(result['failure_reason'], reason)
+        return result
+
+    def test_nonfinite_energy_leaves_diagnostics(self):
+        for energy in (float('nan'), float('inf'), float('-inf')):
+            for converged in (False, True):
+                with self.subTest(energy=energy, optimizer_converged=converged):
+                    # Each subcase starts with fresh reference inputs.
+                    for path in self.directory.iterdir():
+                        if path.name != 'structure.vasp':
+                            path.unlink()
+                    with self.assertRaisesRegex(SystemExit, 'Non-finite potential energy'):
+                        self.run_with_energy(energy, converged=converged)
+                    result = self.assert_failure_outputs('Non-finite potential energy')
+                    self.assertIsNone(result['energy_eV'])
+
+    def test_finite_unconverged_energy_is_not_published(self):
+        with self.assertRaisesRegex(SystemExit, 'BFGS did not converge'):
+            self.run_with_energy(-10.0, converged=False)
+        result = self.assert_failure_outputs('BFGS did not converge')
+        self.assertEqual(result['energy_eV'], -10.0)
+
+    def test_converged_finite_energy_is_published(self):
+        self.run_with_energy(-10.0)
+        self.assertEqual(float((self.directory / 'energy.dat').read_text()), -10.0)
+        result = json.loads((self.directory / 'ase_relaxation.json').read_text())
+        self.assertTrue(result['converged'])
+        self.assertNotIn('failure_reason', result)
+
+    def test_existing_outputs_are_not_overwritten(self):
+        energy = self.directory / 'energy.dat'
+        energy.write_text('123.0\n')
+        with patch.object(sys, 'argv', ['run_umlp_ase.py', str(self.directory)]), \
+             patch.object(self.runner, 'load_calculator') as loader, \
+             contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.runner.main()
+        loader.assert_not_called()
+        self.assertEqual(energy.read_text(), '123.0\n')

@@ -58,8 +58,24 @@ all hardware. Peak PyTorch-allocated memory in the 40-structure batched run was
 An intentionally truncated optimization returned nonzero, preserved the input
 structures, and wrote no `energy.dat` for either unconverged structure. Unit
 tests also exercise mixed successful/failed batches, non-finite results,
-existing-output protection, invalid tolerances, and the DOI observer. Tests
-requiring TorchSim skip when those optional dependencies are absent.
+existing-output protection, invalid tolerances, and the DOI observer. At the time of that check, tests
+requiring TorchSim skipped when those optional dependencies were absent.
+
+## Output-handling regression checks (2026-12-22)
+
+The example now imports PyTorch, TorchSim, and Orb only when loading or running
+an actual model. Ten example tests cover the DOI observer, mocked batched
+outputs, and the ASE output path without these packages or model downloads.
+The dedicated `umlp-example-cpu` CI job installs Python 3.12 and ASE 3.29.0 and
+runs these tests. Other installations without ASE (or on Python 3.9) still
+skip the output tests.
+
+ASE failures with NaN or infinite energy now retain the input, save the last
+structure and a JSON diagnostic (`energy_eV: null` plus `failure_reason`),
+and write no `energy.dat`. Regression cases cover NaN, both infinities,
+finite unconverged results, successful results, and existing-output protection.
+The test calculators and optimizers are mocked: these checks do not repeat
+Orb relaxation, ænet training, or Monte Carlo sampling.
 
 ## DOI convergence
 

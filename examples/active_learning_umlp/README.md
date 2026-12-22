@@ -96,9 +96,13 @@ and compile these programs with CMake:
 
 ```sh
 git clone https://github.com/atomisticnet/aenet.git ../aenet
+git -C ../aenet checkout --detach 8f35990f5e3dd6cb296b953448cb11694d0cff3d
 cmake -S ../aenet -B ../aenet/build -DBUILD_AENET=ON -DUSE_MPI=OFF -DCMAKE_Fortran_COMPILER=gfortran
 cmake --build ../aenet/build --target main --parallel 8
 ```
+
+The checkout selects the tested ænet 2.0.5 commit recorded in
+[the validation notes](docs/validation.md#upstream-integration-check).
 
 If ænet is already installed, you can use that installation instead.
 Print the full path to the programs built in `build/bin`:

@@ -16,28 +16,27 @@ import time
 
 import ase.io
 import numpy as np
-import torch
-import torch_sim as ts
-from orb_models.forcefield import pretrained
-from torch_sim.models.orb import OrbModel
-from torch_sim.optimizers.cell_filters import CellFilter
-
-
-class MeasuredOrbModel(OrbModel):
-    """Record actual model batch sizes, including batches shrunk by convergence."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.max_batch_seen = 0
-        self.forward_calls = 0
-
-    def forward(self, state, **kwargs):
-        self.max_batch_seen = max(self.max_batch_seen, state.n_systems)
-        self.forward_calls += 1
-        return super().forward(state, **kwargs)
 
 
 def load_model(device="cuda", precision="float32-highest"):
+    # Keep GPU packages out of the import path for CPU-only I/O tests.
+    import torch
+    from orb_models.forcefield import pretrained
+    from torch_sim.models.orb import OrbModel
+
+    class MeasuredOrbModel(OrbModel):
+        """Record batch sizes, including batches shrunk by convergence."""
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.max_batch_seen = 0
+            self.forward_calls = 0
+
+        def forward(self, state, **kwargs):
+            self.max_batch_seen = max(self.max_batch_seen, state.n_systems)
+            self.forward_calls += 1
+            return super().forward(state, **kwargs)
+
     dtype = torch.float64 if precision == "float64" else torch.float32
     options = {}
     if local_weights := os.environ.get("ORB_WEIGHTS_PATH"):
@@ -50,11 +49,15 @@ def load_model(device="cuda", precision="float32-highest"):
 
 def synchronize(model):
     if model.device.type == "cuda":
+        import torch
         torch.cuda.synchronize(model.device)
 
 
 def relax_batch(atoms, model, *, fire_steps=200, max_steps=1000, fmax=0.04):
     """Return states in input order; optimize positions AND the full cell."""
+    import torch_sim as ts
+    from torch_sim.optimizers.cell_filters import CellFilter
+
     system = ts.io.atoms_to_state(atoms, device=model.device, dtype=model.dtype)
     if fire_steps:
         system = ts.optimize(
@@ -125,6 +128,7 @@ def main():
             parser.error(f"existing reference outputs: {directory}; use fresh input directories")
     model = load_model(args.device, args.precision)
     if model.device.type == "cuda":
+        import torch
         torch.cuda.reset_peak_memory_stats(model.device)
     summary = {
         "model": "orb_v3_conservative_20_omat", "precision": args.precision,

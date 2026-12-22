@@ -89,9 +89,13 @@ CMakeでこれらのプログラムをコンパイルします。
 
 ```sh
 git clone https://github.com/atomisticnet/aenet.git ../aenet
+git -C ../aenet checkout --detach 8f35990f5e3dd6cb296b953448cb11694d0cff3d
 cmake -S ../aenet -B ../aenet/build -DBUILD_AENET=ON -DUSE_MPI=OFF -DCMAKE_Fortran_COMPILER=gfortran
 cmake --build ../aenet/build --target main --parallel 8
 ```
+
+検証記録に記載したænet 2.0.5のコミットを指定しています。
+[検証範囲](docs/validation.ja.md#本家への組み込み確認)も参照してください。
 
 すでにænetをインストールしている場合は、その実行ファイルを使うこともできます。
 次のコマンドで、ビルドしたプログラムがある`build/bin`のフルパスを表示します。
