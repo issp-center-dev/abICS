@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>4.3. 他のモデルを利用したサンプリング &#8212; abICS 2.3-dev ドキュメント</title>
+    <title>4.4. 他のモデルを利用したサンプリング &#8212; abICS 2.3-dev ドキュメント</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=1e655c66" />
     <script src="../_static/documentation_options.js?v=d7563f6c"></script>
@@ -15,7 +15,7 @@
     <link rel="index" title="索引" href="../genindex.html" />
     <link rel="search" title="検索" href="../search.html" />
     <link rel="next" title="5. 入力ファイルフォーマット" href="../inputfiles/index.html" />
-    <link rel="prev" title="4.1. ニューラルネットワークの構築" href="aenet.html" />
+    <link rel="prev" title="4.3. 汎用機械学習ポテンシャルを使う" href="umlp.html" />
    
   <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
   
@@ -34,12 +34,12 @@
           <div class="body" role="main">
             
   <section id="tutorial-nequip">
-<span id="id1"></span><h1><span class="section-number">4.3. </span>他のモデルを利用したサンプリング<a class="headerlink" href="#tutorial-nequip" title="Link to this heading">¶</a></h1>
+<span id="id1"></span><h1><span class="section-number">4.4. </span>他のモデルを利用したサンプリング<a class="headerlink" href="#tutorial-nequip" title="Link to this heading">¶</a></h1>
 <p>abICSでは、機械学習モデルとして、aenet以外にも、
 NequIP, MLIP-3を利用したサンプリングが可能となっています。
 本項では、それぞれのモデルの学習およびサンプリングの方法について説明します。</p>
 <section id="nequip">
-<h2><span class="section-number">4.3.1. </span>NequIPを利用したサンプリング<a class="headerlink" href="#nequip" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">4.4.1. </span>NequIPを利用したサンプリング<a class="headerlink" href="#nequip" title="Link to this heading">¶</a></h2>
 <section id="id2">
 <h3>NequIP のインストール<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">nequip</span></code> の利用には、 NequIPのインストールが必要です。
@@ -151,7 +151,7 @@ $<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </spa
 </section>
 </section>
 <section id="allegro">
-<h2><span class="section-number">4.3.2. </span>Allegroを利用したサンプリング<a class="headerlink" href="#allegro" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">4.4.2. </span>Allegroを利用したサンプリング<a class="headerlink" href="#allegro" title="Link to this heading">¶</a></h2>
 <p>NequIPの拡張として実装されたモデルも、拡張パッケージをインストールし、NequIPの入力ファイルを適切に設定することで、そのまま利用可能です。Allegroは拡張パッケージの一つです。</p>
 <section id="id4">
 <h3>Allegro のインストール<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h3>
@@ -252,7 +252,7 @@ $<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </spa
 </section>
 </section>
 <section id="mlip-3">
-<h2><span class="section-number">4.3.3. </span>MLIP-3を利用したサンプリング<a class="headerlink" href="#mlip-3" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">4.4.3. </span>MLIP-3を利用したサンプリング<a class="headerlink" href="#mlip-3" title="Link to this heading">¶</a></h2>
 <section id="id6">
 <h3>MLIP-3 のインストール<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">mlip-3</span></code> の利用には、 MLIP-3のインストールが必要です。</p>
@@ -336,7 +336,8 @@ alpha_moment_mapping = {0, 4, 5, 6, 7}
 <li class="toctree-l1 current"><a class="reference internal" href="index.html">4. チュートリアル</a><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="aenet.html">4.1. ニューラルネットワークの構築</a></li>
 <li class="toctree-l2"><a class="reference internal" href="aenet.html#id8">4.2. モンテカルロサンプリング</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">4.3. 他のモデルを利用したサンプリング</a></li>
+<li class="toctree-l2"><a class="reference internal" href="umlp.html">4.3. 汎用機械学習ポテンシャルを使う</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">4.4. 他のモデルを利用したサンプリング</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../inputfiles/index.html">5. 入力ファイルフォーマット</a></li>
@@ -352,7 +353,7 @@ alpha_moment_mapping = {0, 4, 5, 6, 7}
 <ul>
   <li><a href="../index.html">Documentation overview</a><ul>
   <li><a href="index.html"><span class="section-number">4. </span>チュートリアル</a><ul>
-      <li>Previous: <a href="aenet.html" title="前の章へ"><span class="section-number">4.1. </span>ニューラルネットワークの構築</a></li>
+      <li>Previous: <a href="umlp.html" title="前の章へ"><span class="section-number">4.3. </span>汎用機械学習ポテンシャルを使う</a></li>
       <li>Next: <a href="../inputfiles/index.html" title="次の章へ"><span class="section-number">5. </span>入力ファイルフォーマット</a></li>
   </ul></li>
   </ul></li>
