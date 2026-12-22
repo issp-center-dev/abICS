@@ -117,11 +117,16 @@ OpenMX
 
 - URL : http://www.openmx-square.org
 
-- バージョンは 3.9 を利用してください。
+- バージョン 3.9 および 4.0.1 で動作確認済。
 
 - 参照ファイル
 
   - 参照ファイル名は ``base.dat`` にしてください。
+  - ``DATA.PATH`` を指定しない場合、 ``path`` で指定した ``openmx`` の実行ファイルのディレクトリから見た ``../DFT_DATA19`` が使われます。
+
+- ``run_scheme`` には ``mpi_spawn_wrapper`` を指定してください。abICS は ``MPI_Comm_spawn`` で OpenMX を起動します。
+
+  - Intel MPI を利用する場合は、環境変数 ``I_MPI_SPAWN=on`` を設定してください。設定しないと ``MPI_Comm_spawn`` が失敗します。
 
 
 

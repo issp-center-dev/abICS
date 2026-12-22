@@ -101,6 +101,8 @@ def main_impl(params_root: MutableMapping):
             if runstep + 1 == len(alparams.base_input_dir):
                 # we're done with this AL step
                 finalrun = True
+                # Some solvers (e.g. OpenMX) need their input to read results.
+                solver_input.from_directory(alparams.base_input_dir[runstep])
             else:
                 finalrun = False
                 solver_input.from_directory(alparams.base_input_dir[runstep + 1])
@@ -299,6 +301,8 @@ def main_impl(params_root: MutableMapping):
             if runstep + 1 == len(alparams.base_input_dir):
                 # This is the last run for this AL step
                 finalrun = True
+                # Some solvers (e.g. OpenMX) need their input to read results.
+                solver_input.from_directory(alparams.base_input_dir[runstep])
 
             else:
                 finalrun = False

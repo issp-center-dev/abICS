@@ -111,11 +111,16 @@ OpenMX
 
 - URL : http://www.openmx-square.org
 
-- Available version: 3.9
+- Checked with versions 3.9 and 4.0.1.
 
 - Reference file rule
 
   - Please set the reference file name as ``base.dat`` .
+  - If ``DATA.PATH`` is not given, ``../DFT_DATA19`` relative to the directory of the ``openmx`` executable specified by ``path`` is used.
+
+- Set ``run_scheme`` to ``mpi_spawn_wrapper``. abICS starts OpenMX with ``MPI_Comm_spawn``.
+
+  - With Intel MPI, set the environment variable ``I_MPI_SPAWN=on``; otherwise ``MPI_Comm_spawn`` fails.
 
 
 Preparing a reference file for training and evaluating the machine learning model
