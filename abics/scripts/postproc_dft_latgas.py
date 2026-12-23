@@ -27,6 +27,7 @@ import scipy.constants as constants
 from pymatgen.core import Structure
 
 from abics import __version__
+from abics.exception import InputError
 from abics.mc import CanonicalMonteCarlo, WeightedCanonicalMonteCarlo, RandomSampling
 from abics.observer import ObserverParams
 
@@ -70,6 +71,20 @@ from abics.util import exists_on_all_nodes
 import logging
 
 logger = logging.getLogger("main")
+
+
+def _read_saved_file(comm, path, reader):
+    """Propagate a local read failure before any rank enters a solver collective."""
+    error = None
+    try:
+        data = reader(path)
+    except Exception as exc:
+        error = f"Cannot read {path}: {exc}"
+
+    for message in comm.allgather(error):
+        if message:
+            raise InputError(message)
+    return data
 
 
 def postproc_dft_latgas(params_root: MutableMapping):
@@ -356,28 +371,35 @@ def postproc_dft_latgas(params_root: MutableMapping):
         write_node = False
 
     rankdir = str(comm.Get_rank())
-    kT_hist = np.load(os.path.join(rankdir, "kT_hist.npy"))
-    obs_save_e = np.load(os.path.join(rankdir, "obs_save.npy"))[:, 0:2]
-    nsamples = obs_save_e.shape[0]
+    kT_hist = _read_saved_file(comm, os.path.join(rankdir, "kT_hist.npy"), np.load)
+    saved = _read_saved_file(comm, os.path.join(rankdir, "obs_save.npy"), np.load)
+    nsamples = kT_hist.size
+    valid = (
+        kT_hist.ndim == 1 and saved.ndim == 2
+        and saved.shape[0] == nsamples and saved.shape[1] >= 2
+    )
+    counts = comm.allgather(nsamples if valid else 0)
+    if not all(counts) or len(set(counts)) != 1:
+        raise InputError(
+            "kT_hist.npy and obs_save.npy must have matching, nonempty sample "
+            "histories on all ranks, with two energy columns in obs_save.npy."
+        )
     nobs = len(observer.names)
     obs_save = np.zeros((nsamples, 2 + nobs))
-    structure = Structure.from_file(os.path.join(rankdir, "structure.0.vasp"))
-    config = spinel_config #defect_config(configparams)
-    config.reset_from_structure(structure)
-    calc_state = mc_class(model, kT_hist[0], config)
+    obs_save[:, :2] = saved[:, :2]
+    calc_state = mc_class(model, kT_hist[0], spinel_config)
     for isamples, kT in enumerate(kT_hist):
-        structure = Structure.from_file(
-            os.path.join(rankdir, f"structure.{isamples}.vasp")
-        )
-        config.reset_from_structure(structure)
-        calc_state.config = config
-        obs = observer.logfunc(calc_state)
-        obs_save[isamples, 0:2] = obs_save_e[isamples, :]
-        obs_save[isamples, 2:] = obs
+        # Rebuilding the lattice here would discard displacements and site order.
+        path = os.path.join(rankdir, f"structure_norel.{isamples}.vasp")
+        spinel_config.structure_norel = _read_saved_file(comm, path, Structure.from_file)
+        calc_state.kT = kT
+        obs_save[isamples, 2:] = observer.logfunc(calc_state)
     obsnames = ["energy_internal", "energy"]
     obsnames.extend(observer.names)
     if sampler_type == "RXMC":
-        Trank_hist = np.load(os.path.join(rankdir, "Trank_hist.npy"))
+        Trank_hist = _read_saved_file(comm, os.path.join(rankdir, "Trank_hist.npy"), np.load)
+        if not all(comm.allgather(Trank_hist.shape == (nsamples,))):
+            raise InputError("Trank_hist.npy must contain one temperature index per sample.")
         throw_out = rxparams.throw_out
         rxmc.postproc(
             obs_save=obs_save,
