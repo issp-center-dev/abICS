@@ -361,7 +361,7 @@ def postproc_dft_latgas(params_root: MutableMapping):
     nsamples = obs_save_e.shape[0]
     obs_rows = []
     structure = Structure.from_file(os.path.join(rankdir, "structure.0.vasp"))
-    config = defect_config(configparams)
+    config = spinel_config #defect_config(configparams)
     config.reset_from_structure(structure)
     calc_state = mc_class(model, kT_hist[0], config)
     for isamples, kT in enumerate(kT_hist):
