@@ -20,6 +20,7 @@ import sys
 import os
 import copy
 import itertools
+from typing import NamedTuple
 
 import numpy as np
 import numpy.random as rand
@@ -171,6 +172,16 @@ def perturb_structure(st: Structure, distance: float) -> None:
         norm = np.linalg.norm(r)
         if norm != 0.0:
             st.sites[i].coords += seldyn[i, :] / norm * distance
+
+
+class LatticeGasTrial(NamedTuple):
+    """Trial data for newconfig, including the absolute sampling energy."""
+
+    structure: Structure
+    structure_norel: Structure
+    defect_sublattices: list[DefectSublattice]
+    trial_energy: float
+    internal_energy: float
 
 
 class DFTLatticeGas(Model):
@@ -714,7 +725,7 @@ class DFTLatticeGas(Model):
 
         Returns
         -------
-        dconfig: tuple
+        dconfig: LatticeGasTrial
             Trial structure, latgas representation and energies
             to be passed to newconfig()
         dE : float
@@ -873,8 +884,13 @@ class DFTLatticeGas(Model):
         defect_sublattices = config.defect_sublattices
         config.defect_sublattices = defect_sublattices0
 
-        # Simply pass new structure and latgas_rep  in dconfig to be used by newconfig():
-        dconfig = structure, structure_norel, defect_sublattices, new_energy, new_internal_energy
+        dconfig = LatticeGasTrial(
+            structure=structure,
+            structure_norel=structure_norel,
+            defect_sublattices=defect_sublattices,
+            trial_energy=new_energy,
+            internal_energy=new_internal_energy,
+        )
         if e0 == float("inf"):
             dE = new_energy
         else:
@@ -904,15 +920,21 @@ class DFTLatticeGas(Model):
         ----------
         config: config object
             Configuration
-        dconfig: config object
-            Difference of configuration
+        dconfig: LatticeGasTrial or tuple
+            Trial returned by trialstep or an equivalent five-item tuple.
 
         Returns
         -------
         config: config object
             New configuration
         """
-        config.structure, config.structure_norel, config.defect_sublattices, config.energy, config.internal_energy = dconfig
+        if not isinstance(dconfig, LatticeGasTrial):
+            dconfig = LatticeGasTrial(*dconfig)
+        config.structure = dconfig.structure
+        config.structure_norel = dconfig.structure_norel
+        config.defect_sublattices = dconfig.defect_sublattices
+        config.energy = dconfig.trial_energy
+        config.internal_energy = dconfig.internal_energy
         if self.l_update_basestruct:
             self.update_basestruct(config)
         return config
