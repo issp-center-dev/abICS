@@ -15,12 +15,14 @@
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
 import unittest
+from itertools import product
 from unittest.mock import Mock, patch
 
 import numpy as np
 import numpy.random as random
 
 
+from abics.applications.lattice_model.potts import Configuration, Potts
 from abics.mc import Model, CanonicalMonteCarlo
 from abics.sampling.wl import WangLandauMonteCarlo
 
@@ -153,3 +155,46 @@ class TestWangLandauCoverage(unittest.TestCase):
             mc.MCstep()
             check.assert_called_once_with()
             np.testing.assert_array_equal(mc.hist, [0, 2, 0, 0])
+
+
+class TestWangLandauPotts(unittest.TestCase):
+    def test_density_of_states(self):
+        # Enumerate all 512 configurations of a periodic 3x3 two-state lattice.
+        # Count each aligned bond once, independently of the Potts move code.
+        spins = np.array(list(product(range(2), repeat=9))).reshape(-1, 3, 3)
+        energies = -sum(
+            (spins == np.roll(spins, 1, axis=axis)).sum(axis=(1, 2))
+            for axis in (1, 2)
+        )
+        levels, counts = np.unique(energies, return_counts=True)
+
+        self.addCleanup(random.set_state, random.get_state())
+        for mode, padding in (("fixed", 0), ("adaptive", 2)):
+            with self.subTest(mode=mode):
+                # Only adaptive mode gets unreachable bins at both ends.
+                random.seed(12345)
+                emin = levels[0] - padding - 0.5
+                emax = levels[-1] + padding + 0.5
+                mc = WangLandauMonteCarlo(
+                    Potts(),
+                    finit=1.0,
+                    emin=emin,
+                    emax=emax,
+                    n_interval=int(emax - emin),
+                    config=Configuration(2, [3, 3]),
+                    ffactor=0.5,
+                    flatness=0.85,
+                    check_interval=500,
+                    coverage_mode=mode,
+                )
+                mc.initialize()
+                mc.MCstep(30_000)
+
+                np.testing.assert_array_equal(mc.energies[mc._ever_visited], levels)
+                self.assertLess(mc.fcurrent, mc.finit)
+                # The log DOS is defined up to an additive constant.
+                entropy = mc.entropy[mc._ever_visited]
+                dos = np.exp(entropy - entropy.max())
+                np.testing.assert_allclose(
+                    dos / dos.sum(), counts / counts.sum(), rtol=0.15
+                )
