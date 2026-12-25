@@ -185,7 +185,9 @@ class TemperatureRX_MPI(ParallelMC):
         self.mycalc.kT = self.kTs[self.rank_to_T[self.rank]]
         self.mycalc.config = pickle_load(os.path.join(str(self.rank), "calc.pickle"))
         self.obs_save0 = numpy_load(os.path.join(str(self.rank), "obs_save.npy"))
-        self.mycalc.energy = self.obs_save0[-1, 0]
+        # The first observable can be the internal energy, while replica
+        # exchange needs the sampling energy (E - sum(mu_i N_i)).
+        self.mycalc.energy = self.mycalc.model.energy(self.mycalc.config)
         self.Trank_hist0 = numpy_load(os.path.join(str(self.rank), "Trank_hist.npy"))
         self.kT_hist0 = numpy_load(os.path.join(str(self.rank), "kT_hist.npy"))
         rand_state = pickle_load(os.path.join(str(self.rank), "rand_state.pickle"))
