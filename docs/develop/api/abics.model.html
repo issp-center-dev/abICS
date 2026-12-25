@@ -160,7 +160,9 @@ Make sure that config is unchanged.</p>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p><ul class="simple">
 <li><p><strong>dconfig</strong> (<em>config object</em>) – The minimal information for constructing the trial configuration
-from config to be used in newconfig()</p></li>
+from config to be used in newconfig().
+Models that compute the absolute sampling energy can expose it
+as dconfig.trial_energy to avoid reconstructing it from dE.</p></li>
 <li><p><strong>dE</strong> (<em>float</em>) – Energy difference</p></li>
 </ul>
 </p>

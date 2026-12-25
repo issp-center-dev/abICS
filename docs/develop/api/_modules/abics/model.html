@@ -151,7 +151,9 @@
 <span class="sd">        -------</span>
 <span class="sd">        dconfig: config object</span>
 <span class="sd">            The minimal information for constructing the trial configuration</span>
-<span class="sd">            from config to be used in newconfig()</span>
+<span class="sd">            from config to be used in newconfig().</span>
+<span class="sd">            Models that compute the absolute sampling energy can expose it</span>
+<span class="sd">            as dconfig.trial_energy to avoid reconstructing it from dE.</span>
 <span class="sd">        dE: float</span>
 <span class="sd">            Energy difference</span>
 <span class="sd">        """</span>
