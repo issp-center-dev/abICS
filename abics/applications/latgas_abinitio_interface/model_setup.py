@@ -725,7 +725,7 @@ class DFTLatticeGas(Model):
 
         Returns
         -------
-        dconfig: tuple
+        dconfig: LatticeGasTrial
             Trial structure, latgas representation and energies
             to be passed to newconfig()
         dE : float
@@ -885,7 +885,11 @@ class DFTLatticeGas(Model):
         config.defect_sublattices = defect_sublattices0
 
         dconfig = LatticeGasTrial(
-            structure, structure_norel, defect_sublattices, new_energy, new_internal_energy
+            structure=structure,
+            structure_norel=structure_norel,
+            defect_sublattices=defect_sublattices,
+            trial_energy=new_energy,
+            internal_energy=new_internal_energy,
         )
         if e0 == float("inf"):
             dE = new_energy
@@ -916,15 +920,21 @@ class DFTLatticeGas(Model):
         ----------
         config: config object
             Configuration
-        dconfig: config object
-            Difference of configuration
+        dconfig: LatticeGasTrial or tuple
+            Trial returned by trialstep or an equivalent five-item tuple.
 
         Returns
         -------
         config: config object
             New configuration
         """
-        config.structure, config.structure_norel, config.defect_sublattices, config.energy, config.internal_energy = dconfig
+        if not isinstance(dconfig, LatticeGasTrial):
+            dconfig = LatticeGasTrial(*dconfig)
+        config.structure = dconfig.structure
+        config.structure_norel = dconfig.structure_norel
+        config.defect_sublattices = dconfig.defect_sublattices
+        config.energy = dconfig.trial_energy
+        config.internal_energy = dconfig.internal_energy
         if self.l_update_basestruct:
             self.update_basestruct(config)
         return config

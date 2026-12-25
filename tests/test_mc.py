@@ -15,6 +15,7 @@
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import numpy.random as random
@@ -39,6 +40,20 @@ class TestMC(unittest.TestCase):
             dconfig = random.randint(0, 1)
             dE = self.energy(self.newconfig(config, dconfig)) - energy
             return dconfig, dE
+
+    def test_custom_model_supplies_absolute_trial_energy(self):
+        class CustomModel:
+            def trialstep(self, config, energy):
+                return SimpleNamespace(trial_energy=0.1), 0.1 - energy
+
+            def newconfig(self, config, dconfig):
+                return "new"
+
+        mc = CanonicalMonteCarlo(CustomModel(), 1.0, config="old")
+        mc.energy = 0.9
+        mc.MCstep()
+        self.assertEqual(mc.config, "new")
+        self.assertEqual(mc.energy, 0.1)
 
     def test_mc(self):
         self.mc = CanonicalMonteCarlo(TestMC.MyModel(), 1.0, [1.0,1.0])

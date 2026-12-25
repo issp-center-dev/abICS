@@ -719,6 +719,33 @@ class TestGrandCanonical(unittest.TestCase):
                 self.assertEqual(mc.energy, config.energy)
                 self.assertEqual(config.internal_energy, 0.1)
 
+    def test_canonical_mc_recovers_from_infinite_energy(self):
+        from abics.sampling.mc import CanonicalMonteCarlo
+
+        model, config = self.make_canonical_model_config([["A", "B"]], [[12, 12]])
+        config.energy = config.internal_energy = np.inf
+        mc = CanonicalMonteCarlo(model, 1.0, config)
+        mc.energy = model.energy(config)
+        with patch.object(model, "_calc_energy", side_effect=[-2.0, -1.0]):
+            mc.MCstep()
+            self.assertEqual(mc.energy, -2.0)
+            self.assertEqual(config.energy, -2.0)
+            # The next move costs +1. Staying on the infinite-energy path
+            # would instead use -1 as dE and accept the move unconditionally.
+            with patch.object(random, "random", return_value=0.5):
+                mc.MCstep()
+        self.assertEqual(mc.naccepted, 1)
+        self.assertEqual(mc.energy, -2.0)
+        self.assertEqual(config.energy, -2.0)
+
+    def test_newconfig_accepts_plain_trial_tuple(self):
+        model, config = self.make_canonical_model_config([["A", "B"]], [[12, 12]])
+        trial = (config.structure, config.structure_norel, config.defect_sublattices,
+                 -0.15, 0.1)
+        model.newconfig(config, trial)
+        self.assertEqual(config.energy, -0.15)
+        self.assertEqual(config.internal_energy, 0.1)
+
     def test_canonical_mc_keeps_energy_on_rejection(self):
         from abics.sampling.mc import CanonicalMonteCarlo
 
