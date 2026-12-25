@@ -99,6 +99,11 @@ class MCAlgorithm(metaclass=ABCMeta):
         """returns names of parameters (e.g., temperature)"""
         ...
 
+    def _trial_energy(self, dconfig: Any, dE: float) -> float:
+        """Use the model's trial energy when available to avoid roundoff."""
+        energy = getattr(dconfig, "trial_energy", None)
+        return self.energy + dE if energy is None else energy
+
     def run(
         self,
         nsteps: int,
@@ -209,8 +214,9 @@ class CanonicalMonteCarlo(MCAlgorithm):
                     accepted = True
 
             if accepted:
+                trial_energy = self._trial_energy(dconfig, dE)
                 self.config = self.model.newconfig(self.config, dconfig)
-                self.energy += dE
+                self.energy = trial_energy
                 self.naccepted += 1
 
             self.ntrials += 1

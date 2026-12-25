@@ -20,6 +20,7 @@ import sys
 import os
 import copy
 import itertools
+from typing import NamedTuple
 
 import numpy as np
 import numpy.random as rand
@@ -171,6 +172,16 @@ def perturb_structure(st: Structure, distance: float) -> None:
         norm = np.linalg.norm(r)
         if norm != 0.0:
             st.sites[i].coords += seldyn[i, :] / norm * distance
+
+
+class LatticeGasTrial(NamedTuple):
+    """Trial data for newconfig, including the absolute sampling energy."""
+
+    structure: Structure
+    structure_norel: Structure
+    defect_sublattices: list[DefectSublattice]
+    trial_energy: float
+    internal_energy: float
 
 
 class DFTLatticeGas(Model):
@@ -873,8 +884,9 @@ class DFTLatticeGas(Model):
         defect_sublattices = config.defect_sublattices
         config.defect_sublattices = defect_sublattices0
 
-        # Simply pass new structure and latgas_rep  in dconfig to be used by newconfig():
-        dconfig = structure, structure_norel, defect_sublattices, new_energy, new_internal_energy
+        dconfig = LatticeGasTrial(
+            structure, structure_norel, defect_sublattices, new_energy, new_internal_energy
+        )
         if e0 == float("inf"):
             dE = new_energy
         else:

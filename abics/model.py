@@ -73,7 +73,9 @@ class Model(metaclass=ABCMeta):
         -------
         dconfig: config object
             The minimal information for constructing the trial configuration
-            from config to be used in newconfig()
+            from config to be used in newconfig().
+            Models that compute the absolute sampling energy can expose it
+            as dconfig.trial_energy to avoid reconstructing it from dE.
         dE: float
             Energy difference
         """
