@@ -15,6 +15,7 @@
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
 import os
+import pickle
 import tempfile
 import unittest
 from io import StringIO
@@ -249,10 +250,87 @@ class TestWangLandauStopping(unittest.TestCase):
         result = parallel.run(p.nsteps, sample_frequency=10, observer=ObserverBase())
         self.assertEqual(parallel.mycalc.ntrials, 5)
         np.testing.assert_allclose(result, [[np.nan], [0.5]], equal_nan=True)
-        parallel.reload()
         comm.allgather.side_effect = lambda local: [local, local]
+        parallel.reload()
         self.assertIsNone(parallel.run(p.nsteps, sample_frequency=1))
         self.assertEqual(parallel.mycalc.ntrials, 5)
+
+
+class TestWangLandauRestart(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp.name)
+        self.addCleanup(random.set_state, random.get_state())
+        self.comm = Mock()
+        self.comm.Get_rank.return_value = 0
+        self.comm.Get_size.return_value = 1
+        self.comm.allgather.side_effect = lambda local: [local]
+        saved = self.walker()
+        saved.mycalc.MCstep(3)
+        saved._save_state("wl_state.pickle")
+        with open("wl_state.pickle", "rb") as f:
+            self.state = pickle.load(f)
+        self.saved = saved
+
+    def walker(self, window=(0, 2), bins=2):
+        model = Mock(spec=Model)
+        model.energy.return_value = 0.5
+        model.trialstep.return_value = (None, 0.0, np.nan)
+        walker = ParallelWL(
+            self.comm, WangLandauMonteCarlo, model, [0] * self.comm.Get_size(),
+            window, bins, 1.0,
+        )
+        walker.mycalc.initialize()
+        return walker
+
+    def test_reject_changed_grid_before_restoring_state(self):
+        for window, bins in [((-1, 3), 2), ((-1, 1), 2), ((0, 2), 4)]:
+            with self.subTest(window=window, bins=bins):
+                walker = self.walker(window, bins)
+                with self.assertRaisesRegex(ValueError, "energy_window|n_interval"):
+                    walker.reload(subdirs=False)
+                self.assertFalse(walker.Lreload)
+                self.assertEqual(walker.mycalc.ntrials, 0)
+                np.testing.assert_array_equal(walker.entropy, 0)
+
+    def test_reject_energy_at_excluded_upper_bound(self):
+        with open("wl_state.pickle", "wb") as f:
+            pickle.dump({**self.state, "energy": 2.0}, f)
+        with self.assertRaisesRegex(ValueError, "outside"):
+            self.walker().reload(subdirs=False)
+
+    def test_reject_malformed_bin_arrays(self):
+        for key in ("entropy", "hist", "ever_visited"):
+            with self.subTest(key=key):
+                with open("wl_state.pickle", "wb") as f:
+                    pickle.dump({**self.state, key: self.state[key].reshape(1, 2)}, f)
+                with self.assertRaisesRegex(ValueError, key):
+                    self.walker().reload(subdirs=False)
+
+    def test_other_walker_mismatch_prevents_local_restore(self):
+        self.comm.Get_size.return_value = 2
+        self.comm.allgather.side_effect = lambda local: [local, "walker 1: wrong grid"]
+        walker = self.walker()
+        with self.assertRaisesRegex(ValueError, "walker 1"):
+            walker.reload(subdirs=False)
+        self.assertFalse(walker.Lreload)
+        self.assertEqual(walker.mycalc.ntrials, 0)
+
+    def test_legacy_checkpoint_needs_matching_bin_centers(self):
+        self.state.pop("energy_window")
+        self.state.pop("n_interval")
+        with open("wl_state.pickle", "wb") as f:
+            pickle.dump(self.state, f)
+        with self.assertRaisesRegex(ValueError, "cannot verify"):
+            self.walker().reload(subdirs=False)
+        self.saved.mycalc.save_dos()
+        with self.assertRaisesRegex(ValueError, "dos.dat"):
+            self.walker((-1, 3)).reload(subdirs=False)
+        restored = self.walker()
+        restored.reload(subdirs=False)
+        np.testing.assert_array_equal(restored.entropy, self.saved.entropy)
 
 
 class TestWangLandauPotts(unittest.TestCase):

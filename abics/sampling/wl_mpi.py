@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import pickle
 
 from mpi4py import MPI
 
@@ -90,13 +91,63 @@ class ParallelWL:
     def histogram(self):
         return self.mycalc.hist
 
-    def reload(self, subdirs: bool = True) -> None:
-        """Reload the rank-local state saved by :meth:`run`."""
-        state_dir = str(self.rank) if subdirs else "."
-        state = pickle_load(os.path.join(state_dir, "wl_state.pickle"))
+    def _validate_restart(self, state: dict, state_dir: str) -> None:
+        bins = self.mycalc.n_interval
+        if "energy_window" not in state and "n_interval" not in state:
+            # Older checkpoints stored the bin centers only in the text output.
+            verified = False
+            for name in ("entropy.dat", "dos.dat"):
+                path = os.path.join(state_dir, name)
+                if os.path.isfile(path):
+                    centers = np.loadtxt(path, usecols=0)
+                    if not np.array_equal(centers, self.mycalc.energies):
+                        raise ValueError(f"energy grid differs from {path}")
+                    verified = True
+            if not verified:
+                raise ValueError(
+                    "cannot verify legacy energy grid without the original "
+                    "entropy.dat or dos.dat"
+                )
+        elif (
+            state.get("energy_window") != self.energy_window
+            or state.get("n_interval") != bins
+        ):
+            raise ValueError(
+                f"saved energy_window={state.get('energy_window')}, "
+                f"n_interval={state.get('n_interval')} differ from "
+                f"requested energy_window={self.energy_window}, n_interval={bins}"
+            )
+
+        for key in ("entropy", "hist", "ever_visited"):
+            shape = np.shape(state[key])
+            if shape != (bins,):
+                raise ValueError(f"expected {key} with shape ({bins},), got {shape}")
+        emin, emax = self.energy_window
+        if not emin <= state["energy"] < emax:
+            raise ValueError(
+                f"saved energy {state['energy']} is outside [{emin}, {emax})"
+            )
         saved_mode = state.get("coverage_mode", self.mycalc.coverage_mode)
         if saved_mode != self.mycalc.coverage_mode:
             raise ValueError("coverage_mode differs from the saved Wang-Landau run")
+
+    def reload(self, subdirs: bool = True) -> None:
+        """Collectively validate the checkpoints before restoring any walker."""
+        state_dir = str(self.rank) if subdirs else "."
+        error = None
+        try:
+            state = pickle_load(os.path.join(state_dir, "wl_state.pickle"))
+            self._validate_restart(state, state_dir)
+        except (
+            OSError, EOFError, pickle.UnpicklingError, KeyError, TypeError, ValueError
+        ) as exc:
+            error = f"walker {self.rank}: {exc}"
+
+        # No walker should resume and overwrite output if another grid is invalid.
+        errors = [msg for msg in self.comm.allgather(error) if msg]
+        if errors:
+            raise ValueError("Cannot restart Wang-Landau sampling: " + "; ".join(errors))
+
         self.mycalc.config = state["config"]
         self.mycalc.energy = state["energy"]
         self.mycalc.entropy = state["entropy"]
@@ -112,6 +163,8 @@ class ParallelWL:
 
     def _save_state(self, filename: str) -> None:
         state = {
+            "energy_window": self.energy_window,
+            "n_interval": self.mycalc.n_interval,
             "config": self.mycalc.config,
             "energy": self.mycalc.energy,
             "entropy": self.mycalc.entropy,

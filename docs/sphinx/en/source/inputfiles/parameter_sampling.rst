@@ -65,6 +65,15 @@ Keywords
    to continue refinement. A walker can stop before its first scheduled
    observation and still write its DOS and entropy files.
 
+   For ``reload = true``, keep the original ``energy_window``, ``n_interval``
+   and ``coverage_mode``. Changing a window boundary changes the meaning of
+   the saved bins even when their number stays the same. To use a different
+   grid, start a new run in a separate directory.
+
+   For older ``wl_state.pickle`` files without grid information, keep the
+   original ``entropy.dat`` or ``dos.dat`` beside each checkpoint. abICS checks
+   the bin centers in each available file before resuming.
+
 - About temperatures
 
    - Specify temperature points by using ``kTs`` or ``kTstart``, ``kTend``, and ``kTnum`` (lineary spaced).
