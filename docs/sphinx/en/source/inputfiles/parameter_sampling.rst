@@ -54,6 +54,17 @@ Keywords
    step of a new ``check_interval``. The increment stays unchanged until the
    histogram meets the coverage and flatness criteria.
 
+   Set ``ffinal`` to stop each walker when its log density of states increment
+   falls to or below this value. For example, with ``finit = 1.0``,
+   ``ffactor = 0.5`` and ``ffinal = 0.25``, a walker stops after two reductions.
+   A positive target must be smaller than ``finit``. Omitting ``ffinal`` or
+   setting it to zero disables early stopping.
+
+   Each walker runs for at most ``nsteps`` steps per invocation. On restart,
+   a walker that already meets the target skips sampling. Lower the target
+   to continue refinement. A walker can stop before its first scheduled
+   observation and still write its DOS and entropy files.
+
 - About temperatures
 
    - Specify temperature points by using ``kTs`` or ``kTstart``, ``kTend``, and ``kTnum`` (lineary spaced).

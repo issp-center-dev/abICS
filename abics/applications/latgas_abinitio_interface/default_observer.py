@@ -82,13 +82,17 @@ class DefaultObserver(ObserverBase):
     reference_species: list[str]
     calculators: list
 
-    def __init__(self, comm, Lreload=False, params={}, with_energy=True):
+    def __init__(
+        self, comm, Lreload=False, params={}, with_energy=True, *, solver_comm=None
+    ):
         """
 
         Parameters
         ----------
         comm: mpi4py.MPI.Intracomm
             MPI communicator
+        solver_comm: mpi4py.MPI.Intracomm
+            Communicator for observer solvers. Defaults to comm.
         Lreload: bool
             Reload or not
         """
@@ -99,7 +103,10 @@ class DefaultObserver(ObserverBase):
             with open(os.path.join(str(myrank), "minEfi.dat"), "r") as f:
                 self.minE = float(f.readlines()[-1])
             with open(os.path.join(str(myrank), "obs.dat"), "r") as f:
-                self.lprintcount = int(f.readlines()[-1].split()[0]) + 1
+                # A walker may finish before the first scheduled output.
+                lines = f.readlines()
+                if lines:
+                    self.lprintcount = int(lines[-1].split()[0]) + 1
 
         self.with_energy = with_energy
         if with_energy:
@@ -124,7 +131,7 @@ class DefaultObserver(ObserverBase):
                     base_input_dir=bid,
                     Solver=solver,
                     nprocs_per_solver=1,
-                    comm=comm,
+                    comm=comm if solver_comm is None else solver_comm,
                     perturb=perturb,
                     nthreads_per_proc=1,
                     solver_run_scheme=dft_params.solver_run_scheme,
@@ -216,8 +223,12 @@ class WangLandauObserver(DefaultObserver):
     :class:`ObserverBase` through ``calc_state.parameters()``.
     """
 
-    def __init__(self, comm, Lreload=False, params={}, with_energy=True):
-        super().__init__(comm, Lreload, params, with_energy=with_energy)
+    def __init__(
+        self, comm, Lreload=False, params={}, with_energy=True, *, solver_comm=None
+    ):
+        super().__init__(
+            comm, Lreload, params, with_energy=with_energy, solver_comm=solver_comm
+        )
         self.names.extend(
             [
                 "wl_energy_bin",

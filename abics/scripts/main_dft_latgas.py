@@ -296,7 +296,13 @@ def main_dft_latgas(params_root: MutableMapping):
 
     # NNP ensemble error estimation
     if sampler_type == "parallelWL":
-        observer = WangLandauObserver(comm, Lreload, params_observer)
+        # Walkers that stop independently cannot share solver collectives.
+        observer = WangLandauObserver(
+            comm,
+            Lreload,
+            params_observer,
+            solver_comm=MPI.COMM_SELF if wlparams.ffinal > 0 else comm,
+        )
     elif "ensemble" in params_root:
         ensembleparams = EnsembleParams.from_dict(params_root["ensemble"])
         #solver = create_solver(ensembleparams.solver, ensembleparams)
@@ -450,6 +456,7 @@ def main_dft_latgas(params_root: MutableMapping):
             wlparams.energy_window,
             wlparams.n_interval,
             wlparams.finit,
+            ffinal=wlparams.ffinal,
             ffactor=wlparams.ffactor,
             flatness=wlparams.flatness,
             check_interval=wlparams.check_interval,

@@ -14,6 +14,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
+import os
+import tempfile
 import unittest
 from io import StringIO
 from itertools import product
@@ -25,7 +27,10 @@ import numpy.random as random
 
 from abics.applications.lattice_model.potts import Configuration, Potts
 from abics.mc import Model, CanonicalMonteCarlo
+from abics.observer import ObserverBase
+from abics.replica_params import ParallelWLParams
 from abics.sampling.wl import WangLandauMonteCarlo
+from abics.sampling.wl_mpi import ParallelWL
 
 random.seed(12345)
 
@@ -186,6 +191,68 @@ class TestWangLandauCoverage(unittest.TestCase):
             mc.MCstep()
             check.assert_called_once_with()
             np.testing.assert_array_equal(mc.hist, [0, 2, 0, 0])
+
+
+class TestWangLandauStopping(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp.name)
+        self.addCleanup(random.set_state, random.get_state())
+        # Alternate between two bins. The second bin is discovered on trial 2,
+        # so the first flat histogram occurs on trial 3, then again on trial 5.
+        self.model = Mock(spec=Model)
+        self.model.energy.side_effect = lambda config: config
+        self.model.trialstep.side_effect = lambda c, e: (1 - c, 1 - 2 * c)
+        self.model.newconfig.side_effect = lambda c, new: new
+
+    def walker(self, ffinal=0.0):
+        return WangLandauMonteCarlo(
+            self.model, 1.0, 0.0, 2.0, 2, 0, ffactor=0.5,
+            check_interval=2, ffinal=ffinal,
+        )
+
+    def test_threshold_stops_substeps_and_observations(self):
+        mc = self.walker(ffinal=0.25)
+        mc.run(20, sample_frequency=1, nsubsteps_in_step=4,
+               observer=ObserverBase(), save_obs=True)
+        self.assertEqual(mc.ntrials, 5)
+        self.assertEqual(mc.fcurrent, 0.25)
+        self.assertEqual(len(mc.obs_save), 2)
+        self.assertTrue(os.path.isfile("dos.dat"))
+        self.assertTrue(os.path.isfile("entropy.dat"))
+        self.assertIsNone(mc.run(20, sample_frequency=1))
+        self.assertEqual(mc.ntrials, 5)
+
+    def test_step_limit_and_disabled_threshold(self):
+        for threshold in (0.0, 1e-8):
+            with self.subTest(ffinal=threshold):
+                mc = self.walker(threshold)
+                mc.run(6, observer=ObserverBase())
+                self.assertEqual(mc.ntrials, 6)
+                self.assertFalse(mc.finished())
+
+    def test_parallel_stop_before_first_sample(self):
+        params = dict(nreplicas=2, nsteps=20, energy_window=[0, 2],
+                      n_interval=2, finit=1.0)
+        self.assertEqual(ParallelWLParams.from_dict(params).ffinal, 0.0)
+        p = ParallelWLParams.from_dict(dict(params, ffinal=0.3))
+        comm = Mock()
+        comm.Get_rank.return_value = 0
+        comm.Get_size.return_value = 2
+        comm.allgather.side_effect = lambda local: [local, (False, [0.5])]
+        parallel = ParallelWL(
+            comm, WangLandauMonteCarlo, self.model, [0, 0], p.energy_window,
+            p.n_interval, p.finit, ffactor=0.5, check_interval=2, ffinal=p.ffinal,
+        )
+        result = parallel.run(p.nsteps, sample_frequency=10, observer=ObserverBase())
+        self.assertEqual(parallel.mycalc.ntrials, 5)
+        np.testing.assert_allclose(result, [[np.nan], [0.5]], equal_nan=True)
+        parallel.reload()
+        comm.allgather.side_effect = lambda local: [local, local]
+        self.assertIsNone(parallel.run(p.nsteps, sample_frequency=1))
+        self.assertEqual(parallel.mycalc.ntrials, 5)
 
 
 class TestWangLandauPotts(unittest.TestCase):

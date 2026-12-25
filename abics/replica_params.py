@@ -326,6 +326,7 @@ class ParallelWLParams:
         self.energy_window = (0.0, 0.0)
         self.n_interval = 0
         self.finit = 0.0
+        self.ffinal = 0.0
         self.ffactor = 0.9
         self.flatness = 0.8
         self.check_interval = 1000
@@ -356,6 +357,7 @@ class ParallelWLParams:
 
         params.n_interval = d["n_interval"]
         params.finit = d["finit"]
+        params.ffinal = d.get("ffinal", params.ffinal)
         params.ffactor = d.get("ffactor", 0.9)
         params.flatness = d.get("flatness", 0.8)
         params.check_interval = d.get("check_interval", 1000)

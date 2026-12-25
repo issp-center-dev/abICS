@@ -99,6 +99,10 @@ class MCAlgorithm(metaclass=ABCMeta):
         """returns names of parameters (e.g., temperature)"""
         ...
 
+    def finished(self) -> bool:
+        """Return True when the sampler has reached its stopping criterion."""
+        return False
+
     def run(
         self,
         nsteps: int,
@@ -146,6 +150,8 @@ class MCAlgorithm(metaclass=ABCMeta):
                 nsample += 1
                 if save_obs:
                     self.obs_save.append(obs_step)
+            if self.finished():
+                break
         output.close()
 
         logger.info("MCAlgorithm: acceptance = {}".format(self.naccepted/self.ntrials))

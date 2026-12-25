@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 
 from mpi4py import MPI
@@ -12,6 +13,8 @@ from abics.observer import ObserverBase
 from abics.sampling.mc import verylargeint
 from abics.sampling.wl import WangLandauMonteCarlo
 from abics.util import pickle_dump, pickle_load
+
+logger = logging.getLogger("main")
 
 
 class ParallelWL:
@@ -45,6 +48,7 @@ class ParallelWL:
         check_interval: int = 1000,
         write_node: bool = True,
         coverage_mode: str = "fixed",
+        ffinal: float = 0.0,
     ):
         self.comm = comm
         self.rank = comm.Get_rank()
@@ -75,6 +79,7 @@ class ParallelWL:
             flatness=flatness,
             check_interval=check_interval,
             coverage_mode=coverage_mode,
+            ffinal=ffinal,
         )
 
     @property
@@ -133,8 +138,9 @@ class ParallelWL:
     ):
         """Run one Wang-Landau walker per MPI rank.
 
-        Returns an array of rank-local averaged observables when samples were
-        collected. Entropy and DOS files are written by each rank locally.
+        Returns one row of averages per walker, with NaN rows for walkers
+        that stopped before sampling, or None if no walker collected samples.
+        Entropy and DOS files are written by each rank locally.
         """
         if subdirs:
             os.makedirs(str(self.rank), exist_ok=True)
@@ -155,11 +161,20 @@ class ParallelWL:
         if subdirs:
             os.chdir("../")
 
-        self.comm.Barrier()
-        if observables is None:
+        # Every walker participates even if it stopped before its first sample.
+        results = self.comm.allgather((self.mycalc.finished(), observables))
+        finished, rows = zip(*results)
+        if self.rank == 0 and self.mycalc.ffinal > 0:
+            logger.info(
+                "Wang Landau: %d of %d walkers reached ffinal",
+                sum(finished), self.procs,
+            )
+        sample = next((row for row in rows if row is not None), None)
+        if sample is None:
             return None
 
-        observables = np.asarray(observables, dtype=float)
-        obs_buffer = np.empty((self.procs, observables.size), dtype=float)
-        self.comm.Allgather(observables, obs_buffer)
+        obs_buffer = np.full((self.procs, np.size(sample)), np.nan)
+        for rank, row in enumerate(rows):
+            if row is not None:
+                obs_buffer[rank] = np.asarray(row, dtype=float).ravel()
         return obs_buffer

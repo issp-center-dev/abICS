@@ -94,8 +94,8 @@ class WangLandauMonteCarlo(MCAlgorithm):
             raise ValueError("emin must be smaller than emax")
         if finit <= 0.0:
             raise ValueError("finit must be positive")
-        if ffinal < 0.0:
-            raise ValueError("ffinal must be non-negative")
+        if not np.isfinite(ffinal) or ffinal < 0.0:
+            raise ValueError("ffinal must be finite and non-negative")
         if ffinal > 0.0 and ffinal >= finit:
             raise ValueError("ffinal must be smaller than finit")
         if not 0.0 < ffactor < 1.0:
@@ -135,6 +135,7 @@ class WangLandauMonteCarlo(MCAlgorithm):
         self.obs_save = []
 
         logger.info("Wang Landau: finit = %s", self.finit)
+        logger.info("Wang Landau: ffinal = %s", self.ffinal)
         logger.info("Wang Landau: emin = %s", self.emin)
         logger.info("Wang Landau: emax = %s", self.emax)
         logger.info("Wang Landau: n_interval = %s", self.n_interval)
@@ -195,6 +196,8 @@ class WangLandauMonteCarlo(MCAlgorithm):
 
     def MCstep(self, nsubsteps_in_step: int = 1):
         for _ in range(nsubsteps_in_step):
+            if self.finished():
+                break
             current_index = self._energy_index(self.energy)
             if current_index is None:
                 raise ValueError(
@@ -265,13 +268,22 @@ class WangLandauMonteCarlo(MCAlgorithm):
         save_obs: bool = False,
     ):
         logger.info("WangLandauMonteCarlo: run")
-        result = super().run(
-            nsteps,
-            sample_frequency,
-            print_frequency,
-            nsubsteps_in_step,
-            observer,
-            save_obs,
+        result = None
+        # A reloaded walker may already satisfy the requested threshold.
+        if not self.finished():
+            result = super().run(
+                nsteps,
+                sample_frequency,
+                print_frequency,
+                nsubsteps_in_step,
+                observer,
+                save_obs,
+            )
+        logger.info(
+            "Wang Landau: %s after %d total trials (fcurrent = %s)",
+            "reached ffinal" if self.finished() else "reached nsteps",
+            self.ntrials,
+            self.fcurrent,
         )
         self.save_dos()
         self.save_entropy()
