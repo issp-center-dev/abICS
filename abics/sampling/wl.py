@@ -86,6 +86,7 @@ class WangLandauMonteCarlo(MCAlgorithm):
         flatness: float = 0.8,
         check_interval: int = 1000,
         ffinal: float = 0.0,
+        coverage_mode: str = "fixed",
     ):
         super().__init__()
 
@@ -105,6 +106,8 @@ class WangLandauMonteCarlo(MCAlgorithm):
             raise ValueError("check_interval must be positive")
         if n_interval < 2:
             raise ValueError("n_interval must be at least 2")
+        if coverage_mode not in ("fixed", "adaptive"):
+            raise ValueError("coverage_mode must be 'fixed' or 'adaptive'")
 
         self.model = model
         self.config = config
@@ -122,6 +125,7 @@ class WangLandauMonteCarlo(MCAlgorithm):
         self.ffactor = float(ffactor)
         self.flatness = float(flatness)
         self.check_interval = int(check_interval)
+        self.coverage_mode = coverage_mode
         self._steps_since_check = 0
 
         self.hist = np.zeros(self.n_interval, dtype=np.int64)
@@ -134,6 +138,7 @@ class WangLandauMonteCarlo(MCAlgorithm):
         logger.info("Wang Landau: emin = %s", self.emin)
         logger.info("Wang Landau: emax = %s", self.emax)
         logger.info("Wang Landau: n_interval = %s", self.n_interval)
+        logger.info("Wang Landau: coverage_mode = %s", self.coverage_mode)
 
     def initialize(self) -> None:
         self.energy = self.model.energy(self.config)
@@ -152,15 +157,33 @@ class WangLandauMonteCarlo(MCAlgorithm):
         index = int((energy - self.emin) / self.bin_width)
         return min(index, self.n_interval - 1)
 
+    def _record_visit(self, index: int) -> None:
+        if not self._ever_visited[index]:
+            # Wüst and Landau, J. Chem. Phys. 137, 064903 (2012), Sec. II A.
+            # Start a newly discovered bin on the scale of the existing log DOS.
+            if self._ever_visited.any():
+                self.entropy[index] = self.entropy[self._ever_visited].min()
+            self._ever_visited[index] = True
+            self.hist.fill(0)
+            self._steps_since_check = 0
+
+        self.hist[index] += 1
+        self.entropy[index] += self.fcurrent
+        self._steps_since_check += 1
+        if self._steps_since_check >= self.check_interval:
+            self._check_flatness()
+            self._steps_since_check = 0
+
     def _check_flatness(self) -> None:
-        # bins never visited (e.g. a true gap in the DOS) are excluded so they
-        # cannot block convergence forever
-        if not np.any(self._ever_visited):
+        # Both modes allow gaps, but every discovered bin must be revisited.
+        visited_hist = self.hist[self._ever_visited]
+        if visited_hist.size < 2 or np.any(visited_hist == 0):
             return
-        if np.any(self.hist[self._ever_visited] == 0):
+        if self.coverage_mode == "fixed" and (
+            self.hist[0] == 0 or self.hist[-1] == 0
+        ):
             return
 
-        visited_hist = self.hist[self._ever_visited]
         histogram_flatness = visited_hist.min() / visited_hist.mean()
         if histogram_flatness >= self.flatness:
             logger.info(
@@ -205,15 +228,8 @@ class WangLandauMonteCarlo(MCAlgorithm):
             else:
                 visited_index = current_index
 
-            self.hist[visited_index] += 1
-            self._ever_visited[visited_index] = True
-            self.entropy[visited_index] += self.fcurrent
+            self._record_visit(visited_index)
             self.ntrials += 1
-            self._steps_since_check += 1
-
-            if self._steps_since_check >= self.check_interval:
-                self._check_flatness()
-                self._steps_since_check = 0
 
             logger.debug(
                 "MCstep: %s", "accepted" if accepted else "rejected"

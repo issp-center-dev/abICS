@@ -329,6 +329,7 @@ class ParallelWLParams:
         self.ffactor = 0.9
         self.flatness = 0.8
         self.check_interval = 1000
+        self.coverage_mode = "fixed"
         self.reload = False
         self.seed = 0
 
@@ -358,6 +359,7 @@ class ParallelWLParams:
         params.ffactor = d.get("ffactor", 0.9)
         params.flatness = d.get("flatness", 0.8)
         params.check_interval = d.get("check_interval", 1000)
+        params.coverage_mode = d.get("coverage_mode", params.coverage_mode)
         params.reload = d.get("reload", False)
         params.seed = d.get("seed", 0)
         return params

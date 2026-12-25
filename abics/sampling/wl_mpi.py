@@ -44,6 +44,7 @@ class ParallelWL:
         flatness: float = 0.8,
         check_interval: int = 1000,
         write_node: bool = True,
+        coverage_mode: str = "fixed",
     ):
         self.comm = comm
         self.rank = comm.Get_rank()
@@ -73,6 +74,7 @@ class ParallelWL:
             ffactor=ffactor,
             flatness=flatness,
             check_interval=check_interval,
+            coverage_mode=coverage_mode,
         )
 
     @property
@@ -87,6 +89,9 @@ class ParallelWL:
         """Reload the rank-local state saved by :meth:`run`."""
         state_dir = str(self.rank) if subdirs else "."
         state = pickle_load(os.path.join(state_dir, "wl_state.pickle"))
+        saved_mode = state.get("coverage_mode", self.mycalc.coverage_mode)
+        if saved_mode != self.mycalc.coverage_mode:
+            raise ValueError("coverage_mode differs from the saved Wang-Landau run")
         self.mycalc.config = state["config"]
         self.mycalc.energy = state["energy"]
         self.mycalc.entropy = state["entropy"]
@@ -107,6 +112,7 @@ class ParallelWL:
             "entropy": self.mycalc.entropy,
             "hist": self.mycalc.hist,
             "ever_visited": self.mycalc._ever_visited,
+            "coverage_mode": self.mycalc.coverage_mode,
             "fcurrent": self.mycalc.fcurrent,
             "naccepted": self.mycalc.naccepted,
             "ntrials": self.mycalc.ntrials,

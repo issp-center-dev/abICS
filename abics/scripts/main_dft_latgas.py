@@ -453,6 +453,7 @@ def main_dft_latgas(params_root: MutableMapping):
             ffactor=wlparams.ffactor,
             flatness=wlparams.flatness,
             check_interval=wlparams.check_interval,
+            coverage_mode=wlparams.coverage_mode,
             write_node=write_node,
         )
         if Lreload:

@@ -91,3 +91,65 @@ class TestWangLandauTrials(unittest.TestCase):
         self.assertEqual(self.mc.naccepted, 0)
         np.testing.assert_array_equal(self.mc.hist, [1, 0])
         np.testing.assert_array_equal(self.mc.entropy, [1.0, 0.0])
+
+
+class TestWangLandauCoverage(unittest.TestCase):
+    def walker(self, **kwargs):
+        model = Mock(spec=Model)
+        model.energy.return_value = 0.0
+        mc = WangLandauMonteCarlo(
+            model, finit=1.0, emin=0.0, emax=4.0, n_interval=4, config="old",
+            ffactor=0.5, check_interval=2, **kwargs,
+        )
+        mc.initialize()
+        return mc
+
+    def test_invalid_mode(self):
+        with self.assertRaisesRegex(ValueError, "coverage_mode"):
+            self.walker(coverage_mode="unknown")
+
+    def test_one_bin_never_refines(self):
+        for mode in ("fixed", "adaptive"):
+            with self.subTest(mode=mode):
+                mc = self.walker(coverage_mode=mode)
+                mc.model.trialstep.return_value = ("outside", 4.0)
+                mc.MCstep(6)
+                self.assertEqual(mc.fcurrent, 1.0)
+                np.testing.assert_array_equal(mc.hist, [6, 0, 0, 0])
+
+    def test_fixed_requires_both_edges_but_allows_gaps(self):
+        for bins in ((0, 2), (1, 3), (0, 3)):
+            with self.subTest(bins=bins):
+                mc = self.walker()
+                for index in (*bins, bins[0]):
+                    mc._record_visit(index)
+                self.assertEqual(mc.fcurrent, 0.5 if bins == (0, 3) else 1.0)
+
+    def test_adaptive_refines_interior_and_requires_revisits(self):
+        mc = self.walker(coverage_mode="adaptive")
+        for index in (1, 2, 1):
+            mc._record_visit(index)
+        self.assertEqual(mc.fcurrent, 0.5)
+        np.testing.assert_array_equal(mc.hist, [0, 0, 0, 0])
+        mc._record_visit(1)
+        mc._record_visit(1)
+        self.assertEqual(mc.fcurrent, 0.5)
+
+    def test_late_discovery_restarts_check_interval(self):
+        mc = self.walker()
+        mc._ever_visited[[0, 3]] = True
+        mc.entropy[:] = [1010, 0, 0, 1000]
+        mc.hist[:] = [5, 0, 0, 4]
+        mc._steps_since_check = 1
+        mc.fcurrent = 1e-6
+        mc.model.trialstep.return_value = ("new", 1.0)
+        with patch.object(mc, "_check_flatness") as check:
+            mc.MCstep()
+            check.assert_not_called()
+            self.assertEqual(mc.fcurrent, 1e-6)
+            np.testing.assert_array_equal(mc.hist, [0, 1, 0, 0])
+            np.testing.assert_array_equal(mc.entropy, [1010, 1000 + 1e-6, 0, 1000])
+            mc.model.trialstep.return_value = ("outside", 3.0)
+            mc.MCstep()
+            check.assert_called_once_with()
+            np.testing.assert_array_equal(mc.hist, [0, 2, 0, 0])

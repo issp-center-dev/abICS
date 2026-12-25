@@ -33,7 +33,26 @@ Keywords
        **Format :** string
 
        **Description :**
-       Relica exchange MC method ("RXMC") or population annealing MC method ("PAMC").
+       Choose replica exchange MC ("RXMC"), population annealing MC ("PAMC"),
+       or independent Wang–Landau walkers ("parallelWL") for lattice-gas sampling.
+
+- Wang–Landau coverage (``sampler = "parallelWL"``)
+
+   Split ``energy_window = [emin, emax]`` into ``n_interval`` equal bins.
+   The lower bound is included and the upper bound is excluded.
+   Set ``finit`` to the initial increment of the log density of states.
+
+   - Use ``coverage_mode = "fixed"`` (default) when both end bins are reachable.
+     Each walker must visit both end bins in each histogram before reducing the increment.
+   - Use ``coverage_mode = "adaptive"`` when the accessible range is unknown.
+     A flat histogram over the discovered bins can still miss rare energies.
+
+   Both modes require at least two discovered bins and a visit to each of them
+   in the current histogram. Gaps are allowed. On discovering a new bin, the
+   walker initializes its log density of states to the minimum over previously
+   visited bins, clears the histogram and counts the discovery as the first
+   step of a new ``check_interval``. The increment stays unchanged until the
+   histogram meets the coverage and flatness criteria.
 
 - About temperatures
 
