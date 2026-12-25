@@ -15,6 +15,7 @@
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
 import unittest
+from io import StringIO
 from itertools import product
 from unittest.mock import Mock, patch
 
@@ -95,6 +96,13 @@ class TestWangLandauTrials(unittest.TestCase):
         np.testing.assert_array_equal(self.mc.entropy, [1.0, 0.0])
 
 
+def read_wl_output(save):
+    output = StringIO()
+    save(output)
+    output.seek(0)
+    return np.loadtxt(output, unpack=True)
+
+
 class TestWangLandauCoverage(unittest.TestCase):
     def walker(self, **kwargs):
         model = Mock(spec=Model)
@@ -109,6 +117,29 @@ class TestWangLandauCoverage(unittest.TestCase):
     def test_invalid_mode(self):
         with self.assertRaisesRegex(ValueError, "coverage_mode"):
             self.walker(coverage_mode="unknown")
+
+    def test_output_before_first_visit(self):
+        mc = self.walker()
+        for save in (mc.save_dos, mc.save_entropy):
+            energy, values = read_wl_output(save)
+            np.testing.assert_array_equal(energy, mc.energies)
+            self.assertTrue(np.isnan(values).all())
+
+    def test_output_after_histogram_reset(self):
+        mc = self.walker()
+        for index in (0, 3, 0):
+            mc._record_visit(index)
+        np.testing.assert_array_equal(mc.hist, 0)
+        # A shifted log DOS must still normalize over visited bins only.
+        mc.entropy[[0, 3]] = [-3.0, -2.0]
+        for save, expected in (
+            (mc.save_dos, [np.exp(-1.0), np.nan, np.nan, 1.0]),
+            (mc.save_entropy, [-3.0, np.nan, np.nan, -2.0]),
+        ):
+            energy, values = read_wl_output(save)
+            np.testing.assert_array_equal(energy, mc.energies)
+            np.testing.assert_allclose(values, expected, equal_nan=True)
+        np.testing.assert_array_equal(mc.entropy, [-3.0, 0.0, 0.0, -2.0])
 
     def test_one_bin_never_refines(self):
         for mode in ("fixed", "adaptive"):
@@ -190,11 +221,11 @@ class TestWangLandauPotts(unittest.TestCase):
                 mc.initialize()
                 mc.MCstep(30_000)
 
-                np.testing.assert_array_equal(mc.energies[mc._ever_visited], levels)
                 self.assertLess(mc.fcurrent, mc.finit)
-                # The log DOS is defined up to an additive constant.
-                entropy = mc.entropy[mc._ever_visited]
-                dos = np.exp(entropy - entropy.max())
+                energy, dos = read_wl_output(mc.save_dos)
+                sampled = ~np.isnan(dos)
+                np.testing.assert_array_equal(energy[sampled], levels)
+                dos = dos[sampled]
                 np.testing.assert_allclose(
                     dos / dos.sum(), counts / counts.sum(), rtol=0.15
                 )

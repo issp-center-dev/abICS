@@ -43,6 +43,25 @@ Example::
  3	0.1034076	-41691.98205990787
  4	0.1034076	-41692.74143710456
 
+``RANK/dos.dat`` and ``RANK/entropy.dat``
+===========================================
+For ``parallelWL``, each walker writes one row per energy bin. The first
+column gives the bin center. The second gives the relative density of states
+in ``dos.dat`` (maximum 1 over visited bins) or its logarithm up to an
+additive constant in ``entropy.dat``.
+
+Both files use ``nan`` for bins the walker has never visited. Visits recorded
+before a restart still count. Unvisited bins may be inaccessible or simply
+unexplored. Filter them out before computing averages over sampled energies.
+
+.. code-block:: python
+
+   import numpy as np
+
+   energy, dos = np.loadtxt("0/dos.dat", unpack=True)
+   sampled = np.isfinite(dos)
+   energy, dos = energy[sampled], dos[sampled]
+
 ``RANK/obs_save.npy``
 ========================
 The total energy for each step in units of eV in the Numpy binary format.

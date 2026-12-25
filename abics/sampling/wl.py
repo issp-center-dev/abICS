@@ -236,14 +236,19 @@ class WangLandauMonteCarlo(MCAlgorithm):
             )
 
     def save_entropy(self, filename: str = "entropy.dat"):
+        entropy = np.where(self._ever_visited, self.entropy, np.nan)
         np.savetxt(
             filename,
-            np.column_stack((self.energies, self.entropy)),
+            np.column_stack((self.energies, entropy)),
             header="Energy Entropy",
         )
 
     def save_dos(self, filename: str = "dos.dat"):
-        dos = np.exp(self.entropy - np.max(self.entropy))
+        # Unvisited bins may be physical gaps or states yet to be discovered.
+        dos = np.full_like(self.entropy, np.nan)
+        sampled = self.entropy[self._ever_visited]
+        if sampled.size:
+            dos[self._ever_visited] = np.exp(sampled - sampled.max())
         np.savetxt(
             filename,
             np.column_stack((self.energies, dos)),
