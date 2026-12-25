@@ -95,6 +95,7 @@ class ParallelWL:
         self.mycalc.fcurrent = state["fcurrent"]
         self.mycalc.naccepted = state["naccepted"]
         self.mycalc.ntrials = state["ntrials"]
+        self.mycalc.nfail = state.get("nfail", 0)
         self.mycalc._steps_since_check = state["steps_since_check"]
         rand.set_state(state["random_state"])
         self.Lreload = True
@@ -109,6 +110,7 @@ class ParallelWL:
             "fcurrent": self.mycalc.fcurrent,
             "naccepted": self.mycalc.naccepted,
             "ntrials": self.mycalc.ntrials,
+            "nfail": self.mycalc.nfail,
             "steps_since_check": self.mycalc._steps_since_check,
             "random_state": rand.get_state(),
         }

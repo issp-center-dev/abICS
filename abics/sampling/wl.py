@@ -179,19 +179,23 @@ class WangLandauMonteCarlo(MCAlgorithm):
                     f"[{self.emin}, {self.emax})"
                 )
 
-            dconfig, dE = self.model.trialstep(self.config, self.energy)
-            proposed_energy = self.energy + dE
-            proposed_index = self._energy_index(proposed_energy)
-
+            dconfig, dE, *opt = self.model.trialstep(self.config, self.energy)
+            # Optional log proposal ratio log(Q(reverse) / Q(forward)).
+            dW = opt[0] if opt else 0.0
             accepted = False
-            if proposed_index is not None:
-                log_probability = (
-                    self.entropy[current_index]
-                    - self.entropy[proposed_index]
-                )
-                accepted = np.log(rand.random()) < min(
-                    0.0, log_probability
-                )
+            if np.isnan(dW):
+                # No move was proposed. Count a visit to the current bin below.
+                self.nfail += 1
+            else:
+                proposed_energy = self.energy + dE
+                proposed_index = self._energy_index(proposed_energy)
+                if proposed_index is not None:
+                    log_probability = (
+                        self.entropy[current_index]
+                        - self.entropy[proposed_index]
+                        + dW
+                    )
+                    accepted = np.log(rand.random()) < min(0.0, log_probability)
 
             if accepted:
                 self.config = self.model.newconfig(self.config, dconfig)
