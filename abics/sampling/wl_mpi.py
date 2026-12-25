@@ -21,9 +21,9 @@ logger = logging.getLogger("main")
 class ParallelWL:
     """Run independent Wang-Landau walkers on MPI ranks.
 
-    Each rank owns one configuration and samples the same energy window.
-    Entropy and histogram arrays remain rank-local; this class runs
-    independent walkers rather than combining their density-of-states data.
+    Each rank of comm identifies a walker. When multiple solver processes
+    share a walker, only the one with write_node=True runs the observer and
+    writes the walker's files. Walkers keep independent density estimates.
     """
 
     comm: MPI.Comm
@@ -50,6 +50,7 @@ class ParallelWL:
         write_node: bool = True,
         coverage_mode: str = "fixed",
         ffinal: float = 0.0,
+        ensemble_comm: MPI.Comm | None = None,
     ):
         self.comm = comm
         self.rank = comm.Get_rank()
@@ -82,6 +83,17 @@ class ParallelWL:
             coverage_mode=coverage_mode,
             ffinal=ffinal,
         )
+        self.ensemble_comm = ensemble_comm
+        if ensemble_comm is not None and ensemble_comm.Get_size() > 1:
+            if write_node != (ensemble_comm.Get_rank() == 0):
+                raise ValueError("Only ensemble rank 0 should have write_node=True")
+            self.mycalc.sync_random_state = self._sync_random_state
+
+    def _sync_random_state(self) -> None:
+        state = rand.get_state() if self.write_node else None
+        state = self.ensemble_comm.bcast(state, root=0)
+        if not self.write_node:
+            rand.set_state(state)
 
     @property
     def entropy(self):
@@ -191,25 +203,36 @@ class ParallelWL:
     ):
         """Run one Wang-Landau walker per MPI rank.
 
-        Returns one row of averages per walker, with NaN rows for walkers
-        that stopped before sampling, or None if no walker collected samples.
-        Entropy and DOS files are written by each rank locally.
+        Writers return one row of averages per walker, with NaN rows for
+        walkers that stopped before sampling. Other ensemble members and
+        writers without any samples across walkers return None.
         """
         if subdirs:
             os.makedirs(str(self.rank), exist_ok=True)
             os.chdir(str(self.rank))
 
-        observables = self.mycalc.run(
-            nsteps,
-            sample_frequency=sample_frequency,
-            print_frequency=print_frequency,
-            nsubsteps_in_step=nsubsteps_in_step,
-            observer=observer,
-        )
-
+        observables = None
         if self.write_node:
+            observables = self.mycalc.run(
+                nsteps,
+                sample_frequency=sample_frequency,
+                print_frequency=print_frequency,
+                nsubsteps_in_step=nsubsteps_in_step,
+                observer=observer,
+            )
             pickle_dump(self.mycalc.config, "config.pickle")
             self._save_state("wl_state.pickle")
+        elif not self.mycalc.finished():
+            # Match the writer's solver calls, including partial final steps.
+            self.mycalc.initialize()
+            for _ in range(nsteps):
+                self.mycalc.MCstep(nsubsteps_in_step)
+                if self.mycalc.finished():
+                    break
+
+        if self.mycalc.sync_random_state is not None:
+            # Include the final observation in the state used for continuation.
+            self._sync_random_state()
 
         if subdirs:
             os.chdir("../")
@@ -217,7 +240,7 @@ class ParallelWL:
         # Every walker participates even if it stopped before its first sample.
         results = self.comm.allgather((self.mycalc.finished(), observables))
         finished, rows = zip(*results)
-        if self.rank == 0 and self.mycalc.ffinal > 0:
+        if self.write_node and self.rank == 0 and self.mycalc.ffinal > 0:
             logger.info(
                 "Wang Landau: %d of %d walkers reached ffinal",
                 sum(finished), self.procs,

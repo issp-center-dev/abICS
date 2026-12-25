@@ -185,7 +185,8 @@ def main_dft_latgas(params_root: MutableMapping):
         wlparams = ParallelWLParams.from_dict(params_sampling)
         nreplicas = wlparams.nreplicas
         nprocs_per_replica = wlparams.nprocs_per_replica
-        nensemble = len(dftparams.base_input_dir)
+        # A multistep solver runs its input directories sequentially.
+        nensemble = len(dftparams.base_input_dir) if dftparams.ensemble else 1
         comm, commEnsemble, commAll = RX_MPI_init(
             wlparams.nreplicas, wlparams.seed, nensemble
         )
@@ -462,6 +463,7 @@ def main_dft_latgas(params_root: MutableMapping):
             check_interval=wlparams.check_interval,
             coverage_mode=wlparams.coverage_mode,
             write_node=write_node,
+            ensemble_comm=commEnsemble,
         )
         if Lreload:
             logger.info("-Reloading from previous calculation")

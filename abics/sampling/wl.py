@@ -16,7 +16,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from abc import ABCMeta, abstractmethod
 
@@ -133,6 +133,7 @@ class WangLandauMonteCarlo(MCAlgorithm):
         # bins ever visited across the whole run; unlike self.hist, never reset
         self._ever_visited = np.zeros(self.n_interval, dtype=bool)
         self.obs_save = []
+        self.sync_random_state: Optional[Callable[[], None]] = None
 
         logger.info("Wang Landau: finit = %s", self.finit)
         logger.info("Wang Landau: ffinal = %s", self.ffinal)
@@ -195,6 +196,9 @@ class WangLandauMonteCarlo(MCAlgorithm):
             self.hist.fill(0)
 
     def MCstep(self, nsubsteps_in_step: int = 1):
+        # The writer may have drawn random numbers in an observer.
+        if self.sync_random_state is not None:
+            self.sync_random_state()
         for _ in range(nsubsteps_in_step):
             if self.finished():
                 break
@@ -206,6 +210,10 @@ class WangLandauMonteCarlo(MCAlgorithm):
                 )
 
             dconfig, dE, *opt = self.model.trialstep(self.config, self.energy)
+            # Ensemble solvers can consume different random numbers, e.g.
+            # when perturbing positions. All members must agree on acceptance.
+            if self.sync_random_state is not None:
+                self.sync_random_state()
             # Optional log proposal ratio log(Q(reverse) / Q(forward)).
             dW = opt[0] if opt else 0.0
             accepted = False

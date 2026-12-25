@@ -234,6 +234,65 @@ class TestWangLandauStopping(unittest.TestCase):
                 self.assertEqual(mc.ntrials, 6)
                 self.assertFalse(mc.finished())
 
+    def test_nonwriter_skips_observer_and_files_but_runs_solver(self):
+        comm = Mock()
+        comm.Get_rank.return_value = 0
+        comm.Get_size.return_value = 1
+        comm.allgather.side_effect = lambda local: [local]
+        worker = ParallelWL(
+            comm, WangLandauMonteCarlo, self.model, [0], (0, 2), 2, 1.0,
+            ffactor=0.5, check_interval=2, ffinal=0.25, write_node=False,
+        )
+        observer = Mock(spec=ObserverBase)
+        for _ in range(2):  # The second call starts at ffinal.
+            result = worker.run(20, 1, 1, nsubsteps_in_step=4, observer=observer)
+            self.assertIsNone(result)
+            self.assertEqual(worker.mycalc.ntrials, 5)
+            self.assertEqual(os.listdir("0"), [])
+        self.model.energy.assert_called_once_with(0)
+        self.assertEqual(self.model.trialstep.call_count, 5)
+        self.assertEqual(observer.mock_calls, [])
+        self.assertEqual(comm.allgather.call_count, 2)
+
+    def test_ensemble_tracks_writer_with_random_observer_and_solver(self):
+        comm = Mock()
+        comm.Get_rank.return_value = 0
+        comm.Get_size.return_value = 1
+        comm.allgather.side_effect = lambda local: [local]
+        ensemble = Mock()
+        ensemble.Get_size.return_value = 2
+        states = []
+        # Record the writer's broadcasts and replay them on the other member.
+        class RandomObserver(ObserverBase):
+            def logfunc(self, calc):
+                return (random.random(),)
+
+        def run_member(rank):
+            ensemble.Get_rank.return_value = rank
+            proposals = []
+
+            def trial(config, energy):
+                new = random.randint(2)
+                proposals.append(new)
+                random.random(rank + 1)
+                return new, new - config
+
+            self.model.trialstep.side_effect = trial
+            walker = ParallelWL(
+                comm, WangLandauMonteCarlo, self.model, [0], (0, 2), 2, 1.0,
+                write_node=rank == 0, ensemble_comm=ensemble,
+            )
+            walker.run(12, 1, 1, nsubsteps_in_step=2, observer=RandomObserver())
+            return proposals, walker.histogram.tolist(), random.random()
+
+        random.seed(123)
+        ensemble.bcast.side_effect = lambda state, root: states.append(state)
+        expected = run_member(0)
+        ensemble.bcast.side_effect = lambda state, root: states.pop(0)
+        self.assertEqual(run_member(1), expected)
+        self.assertEqual(states, [])
+        self.assertEqual(np.loadtxt("0/obs.dat").shape[0], 12)
+
     def test_parallel_stop_before_first_sample(self):
         params = dict(nreplicas=2, nsteps=20, energy_window=[0, 2],
                       n_interval=2, finit=1.0)

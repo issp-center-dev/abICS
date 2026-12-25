@@ -4,7 +4,10 @@
 Output Files Format
 ***************************
 
-``RANK`` means the rank of process (replica) (``0, 1, ...``).
+``RANK`` is the replica index (``0, 1, ...``). For ``parallelWL`` it is the
+walker index. When several MPI processes evaluate an ensemble for one
+walker, they share a directory. Only rank 0 within that ensemble runs the
+observer and writes the walker's results and checkpoints.
 
 ``RANK/structure.XXX.vasp``
 ==============================
