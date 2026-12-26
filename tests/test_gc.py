@@ -830,6 +830,47 @@ class TestGrandCanonical(unittest.TestCase):
         self.assertTrue(all(is_nan == (res == 'nochoice') for mode, res, is_nan in results))
 
     #----------------
+    def test_rxmc_reload_restores_grand_canonical_energy(self):
+        import tempfile
+        from io import StringIO
+        from mpi4py import MPI
+        from abics.applications.latgas_abinitio_interface.default_observer import DefaultObserver
+        from abics.sampling.mc import CanonicalMonteCarlo
+        from abics.sampling.rxmc import TemperatureRX_MPI
+
+        def sampler(initial):
+            return TemperatureRX_MPI(
+                MPI.COMM_SELF, CanonicalMonteCarlo, model, [initial], [1.0]
+            )
+
+        model, config = self.make_canonical_model_config([["A", "B"]], [[1, 23]])
+        model.enable_grandcanonical = True
+        config.chemical_potential = [{"species": ["A"], "mu": 0.25}]
+        config.internal_energy = 0.1
+        config.energy = None
+        rx = sampler(config)
+        rx.mycalc.energy = model.energy(config)
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp.name)
+        os.mkdir("0")
+        os.chdir("0")
+        observer = DefaultObserver(MPI.COMM_SELF)
+        rx.obs_save.append(observer.observe(rx.mycalc, StringIO(), lprint=False))
+        rx.Trank_hist.append(0)
+        rx.kT_hist.append(1.0)
+        rx.save(save_obs=True, subdirs=True)
+        os.chdir("..")
+
+        restored = sampler(None)
+        restored.reload()
+        self.assertEqual(restored.mycalc.energy, -0.15)
+        self.assertEqual(restored.mycalc.energy, restored.mycalc.config.energy)
+        np.testing.assert_array_equal(restored.obs_save0, [[0.1, -0.15]])
+
+    #----------------
     def test_write_acceptance_ratio(self):
         import tempfile
         from abics.sampling.mc import write_acceptance_ratio
