@@ -289,6 +289,13 @@ num = 8
 <p><strong>形式 :</strong> 自然数のリスト</p>
 <p><strong>説明 :</strong> 超立方格子のサイズ．</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">multistep</span></code></p>
+<p><strong>形式 :</strong> bool または &quot;python&quot; (デフォルト: true)</p>
+<p><strong>説明 :</strong> true の場合，1モンテカルロステップ（1スイープ）分の試行をまとめて1回の呼び出しで実行します．
+numba がインストールされていればコンパイルされたコードで，なければ Python で実行します（&quot;python&quot; は常に Python）．
+false の場合は，試行ごとに汎用の1ステップ処理を通ります．
+同じ乱数シードに対して得られる配置の列はいずれの場合も同じで，速度だけが異なります．</p>
+</li>
 </ul>
 </div></blockquote>
 </section>

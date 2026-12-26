@@ -278,6 +278,13 @@ Names of atoms or atom groups to be replaced are specified in the form of <code 
 <p><strong>Format :</strong> List of integers</p>
 <p><strong>Description :</strong> Size of a hyper cubic lattice.</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">multistep</span></code></p>
+<p><strong>Format :</strong> bool or “python” (default: true)</p>
+<p><strong>Description :</strong> If true, the trial steps of one Monte Carlo step (one sweep) are made in a single call,
+with compiled code if numba is installed and in Python otherwise (“python”: always in Python).
+If false, every trial step goes through the generic single-step routine.
+The sequence of configurations for a given seed is the same in all cases; only the speed differs.</p>
+</li>
 </ul>
 </div></blockquote>
 </section>

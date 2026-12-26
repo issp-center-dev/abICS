@@ -185,7 +185,24 @@
 <span class="sd">            updated configuration</span>
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="n">config</span></div>
-</div>
+
+
+    <span class="c1"># Optional: a model whose trial steps are cheap can make many of them in one call.</span>
+    <span class="c1">#</span>
+    <span class="c1">#     multistep(config, energy, kT, nsteps, rng) -&gt; (config, energy, naccepted, nfail)</span>
+    <span class="c1">#</span>
+    <span class="c1"># performs nsteps complete Monte Carlo steps at temperature kT (in the units of the energy), starting</span>
+    <span class="c1"># from config with energy `energy`: each step proposes a change, accepts it with probability</span>
+    <span class="c1"># min(1, exp(-dE/kT + dW)) (dW as in trialstep) and, if accepted, applies it. It returns the final</span>
+    <span class="c1"># configuration and its energy, the number of accepted steps and the number of steps for which no</span>
+    <span class="c1"># change could be proposed. All random numbers must be drawn from rng, a numpy.random.Generator</span>
+    <span class="c1"># that shares its state with numpy.random (abics.util.global_rng), so that seeding and restarts work as</span>
+    <span class="c1"># for single steps; rng can be passed to functions compiled with numba.</span>
+    <span class="c1"># When a model has this method, CanonicalMonteCarlo.MCstep(nsubsteps_in_step) calls it once for the</span>
+    <span class="c1"># nsubsteps_in_step substeps instead of calling trialstep and newconfig for each of them.</span>
+    <span class="c1"># Whether the sequence of configurations is the same as with single steps for the same seed is up to</span>
+    <span class="c1"># the model (the Potts model's is).</span>
+    <span class="n">multistep</span> <span class="o">=</span> <span class="kc">None</span></div>
 
 
 <span class="c1"># For backward compatibility</span>
