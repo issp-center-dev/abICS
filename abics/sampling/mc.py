@@ -32,6 +32,8 @@ from abics.observer import ObserverBase
 from abics.model import Model
 
 import logging
+
+from abics.util import global_rng
 logger = logging.getLogger("main")
 
 verylargeint = sys.maxsize
@@ -191,6 +193,20 @@ class CanonicalMonteCarlo(MCAlgorithm):
 
     # @profile
     def MCstep(self, nsubsteps_in_step: int = 1):
+        # A model may provide multistep() to make all substeps itself
+        # (see Model.multistep); the loop below is then not used.
+        multistep = getattr(self.model, "multistep", None)
+        if multistep is not None:
+            self.config, self.energy, naccepted, nfail = multistep(
+                self.config, self.energy, self.kT, nsubsteps_in_step, global_rng()
+            )
+            self.naccepted += naccepted
+            self.nfail += nfail
+            self.ntrials += nsubsteps_in_step
+            logger.debug("MCstep: multistep: {} substeps, {} accepted, {} failed".format(
+                nsubsteps_in_step, naccepted, nfail))
+            return
+
         for istep in range(nsubsteps_in_step):
             # trialstep may return (dconfig, dE) or (dconfig, dE, dW)
             # where dW is the log of the proposal weight ratio.

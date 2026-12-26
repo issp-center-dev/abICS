@@ -261,3 +261,12 @@ In the case of ``solver.type = "potts"``
 
       **Description :** Size of a hyper cubic lattice.
 
+    - ``multistep``
+
+      **Format :** bool or "python" (default: true)
+
+      **Description :** If true, the trial steps of one Monte Carlo step (one sweep) are made in a single call,
+      with compiled code if numba is installed and in Python otherwise ("python": always in Python).
+      If false, every trial step goes through the generic single-step routine.
+      The sequence of configurations for a given seed is the same in all cases; only the speed differs.
+

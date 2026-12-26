@@ -15,3 +15,6 @@ type = 'potts'
 [config]
 Q = 2
 L = [8,8]
+# multistep = true   # default: the trial steps of a sweep are made in one call (compiled if numba is installed)
+                     # "python": the same without numba; false: one trial step at a time (slow)
+                     # The results for a given seed are the same; only the run time differs.

@@ -79,6 +79,16 @@ jobs:
                             sh ./run.sh ;;
         * ) echo "Unknown testname";;
         esac
+    # Without numba, multistep = true runs the Python kernel, so the compiled kernel is tested here in one job.
+    - name: Test Potts with Numba
+      if: >-
+        matrix.testname == 'Unit' &&
+        matrix.python-version == '3.13' &&
+        matrix.numpy-version == 'latest'
+      run: |
+        python -m pip install '.[numba]'
+        python -c "import numba"
+        python -m unittest -v tests.test_potts
 
   umlp-example-cpu:
     runs-on: ubuntu-22.04
