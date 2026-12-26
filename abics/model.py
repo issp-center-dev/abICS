@@ -105,6 +105,23 @@ class Model(metaclass=ABCMeta):
         """
         return config
 
+    # Optional: a model whose trial steps are cheap can make many of them in one call.
+    #
+    #     multistep(config, energy, kT, nsteps, rng) -> (config, energy, naccepted, nfail)
+    #
+    # performs nsteps complete Monte Carlo steps at temperature kT (in the units of the energy), starting
+    # from config with energy `energy`: each step proposes a change, accepts it with probability
+    # min(1, exp(-dE/kT + dW)) (dW as in trialstep) and, if accepted, applies it. It returns the final
+    # configuration and its energy, the number of accepted steps and the number of steps for which no
+    # change could be proposed. All random numbers must be drawn from rng, a numpy.random.Generator
+    # that shares its state with numpy.random (abics.util.global_rng), so that seeding and restarts work as
+    # for single steps; rng can be passed to functions compiled with numba.
+    # When a model has this method, CanonicalMonteCarlo.MCstep(nsubsteps_in_step) calls it once for the
+    # nsubsteps_in_step substeps instead of calling trialstep and newconfig for each of them.
+    # Whether the sequence of configurations is the same as with single steps for the same seed is up to
+    # the model (the Potts model's is).
+    multistep = None
+
 # For backward compatibility
 if __version__ < "3":
     model = Model
