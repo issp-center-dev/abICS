@@ -211,3 +211,9 @@ MLIP-3
 
 ``abics_sampling`` は最後に物理量の期待値を温度ごとに計算・出力します。
 また、 ``abics_sampling`` でサンプリングした結果を用いて（新たにサンプリングせずに）別の物理量を計算するためには、 ``abics_postproc`` を利用できます。
+
+格子ガス模型では、 ``abics_postproc`` は各サンプルの緩和前の構造を
+``RANK/structure_norel.XXX.vasp`` から直接読み込みます。
+すべてのサンプルの構造を保存するには、 ``abics_sampling`` の実行前に
+``[sampling]`` で ``print_frequency = 1`` と指定してください。
+必要な構造ファイルがない場合は、そのパスを表示して処理を停止します。
