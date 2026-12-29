@@ -65,7 +65,10 @@ No post-processing tool is needed for PAMC; the averages are written by
 
 The energy is that of the whole system ($N = L^2$ sites). $\log Z$ is
 measured from the infinite-temperature limit: the first line of `logZ.dat`
-is `inf 0.0 ...`. The free energy per site is therefore obtained as
+is `inf 0.0 ...`. In contrast, RXMC (`examples/potts`) references the
+highest **sampled** temperature, so its cumulative log ratio cannot be
+converted using the following formula without an independent normalization.
+For PAMC the free energy per site is therefore obtained as
 
 ```math
 -\beta f = \frac{\log Z + N \log Q}{N}.

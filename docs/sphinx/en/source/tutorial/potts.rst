@@ -104,11 +104,15 @@ The following files are created in the current directory.
 
 - ``energy.dat``, ``magnetization.dat``
 
-  The temperature, the average of the quantity, and its error.
+  The seven columns are the temperature, the mean, second moment, and variance, each statistic followed by its error.
 
 - ``logZ.dat``
 
-  The temperature, the logarithm of the partition function, and its error.
+  The five columns are the temperature, the cumulative log ratio :math:`\log[Z(T)/Z(T_{\max})]`
+  and its error, and the log ratio between adjacent temperatures and its error.
+  The first row is zero at the highest sampled temperature (:math:`k_B T_{\max}=1.3` here).
+  Unlike PAMC, RXMC does not use infinite temperature as the reference; the PAMC formula
+  for absolute free energy below cannot be applied to this RXMC output without knowing :math:`Z(T_{\max})`.
 
 - ``kTs.npy``
 
@@ -141,8 +145,7 @@ from ``Tseparate/<i>/energies.dat``.
    ``calc_observables.py`` requires ``abicsRXsepT`` to be run beforehand.
    When ``Tseparate`` is not found, it shows a message and stops.
 
-One line is printed for each temperature (the digits are truncated here;
-the values vary from run to run within the statistical errors):
+One line is printed for each temperature (the digits are truncated here; results vary between runs):
 
 .. code-block:: none
 
@@ -165,6 +168,7 @@ the order parameter :math:`\langle m \rangle`,
 the susceptibility :math:`(\langle m^2 \rangle - \langle m \rangle^2)/T`,
 and the Binder ratio :math:`\langle m^4 \rangle/\langle m^2 \rangle^2`.
 The first half of the samples is discarded as thermalization, and the errors are estimated by the bootstrap method.
+The bootstrap treats samples as independent and can underestimate uncertainty when successive samples are correlated.
 
 The energy rises from close to the ground-state value :math:`-2N = -128` toward high temperatures,
 and the Binder ratio grows from 1 (ordered phase) as the temperature crosses :math:`T_c`.
@@ -254,7 +258,7 @@ as functions of :math:`\beta`.
 An example of the comparison for :math:`L=8` (:math:`N=64`) is shown below. The values vary from run to run.
 
 .. csv-table::
-   :header: ":math:`k_B T`", ":math:`(\\log Z + N \\log 2)/N`", "exact", ":math:`\\langle E \\rangle/N`", "exact"
+   :header: ":math:`k_B T`", ":math:`(\log Z + N \log 2)/N`", "exact", ":math:`\langle E \rangle/N`", "exact"
    :widths: 10, 20, 10, 15, 10
 
    2.0, 1.22, 1.259, -1.26, -1.279

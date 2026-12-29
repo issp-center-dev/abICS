@@ -76,14 +76,20 @@ of your MPI (for example `--oversubscribe` for Open MPI).
 
 | File | Description |
 |------|-------------|
-| `energy.dat`, `magnetization.dat` | Temperature, the average, and its error |
-| `logZ.dat` | Temperature, $\log Z$, and its error |
+| `energy.dat`, `magnetization.dat` | Temperature, mean, second moment, and variance (each statistic followed by its error; seven columns) |
+| `logZ.dat` | Temperature, $\log[Z(T)/Z(T_{\max})]$, error, adjacent-temperature log ratio, error (five columns) |
 | `kTs.npy` | Temperatures of the replicas |
 | `0/`, `1/`, ... | Raw data of each replica (`obs.dat`, `acceptance_ratio.dat`, ...) |
 
+The first row of `logZ.dat` is zero at the highest sampled temperature
+($k_B T_{\max}=1.3$ here). Unlike PAMC, RXMC does not reference infinite
+temperature; the PAMC conversion to absolute free energy requires a known
+normalization at $T_{\max}$ before it can be applied to RXMC.
+
 `calc_observables.py` prints one line for each temperature. The first half
 of the samples is discarded as thermalization, and the errors are estimated
-by the bootstrap method.
+by the bootstrap method. The bootstrap treats samples as independent and
+can underestimate uncertainty when successive samples are correlated.
 
 | Column | Quantity |
 |--------|----------|
@@ -95,8 +101,7 @@ by the bootstrap method.
 | 10, 11 | Susceptibility $(\langle m^2 \rangle - \langle m \rangle^2)/T$ |
 | 12, 13 | Binder ratio $\langle m^4 \rangle / \langle m^2 \rangle^2$ |
 
-An example of the output for $L=8$ (the values vary from run to run within
-the statistical errors):
+An example of the output for $L=8$ (results vary between runs):
 
 ```
 # 1: T
