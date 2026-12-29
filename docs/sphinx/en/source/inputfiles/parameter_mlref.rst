@@ -137,9 +137,10 @@ Key words
 
     **Format :** string (default: empty; ``~`` and environment variables are expanded)
 
-    **Description :** If set, the solver input is copied to ``abics_mlref_ALn/`` under this directory, the solver runs
+    **Description :** If set, the solver input is copied to ``abics_mlref_ALn_<unique>/`` under this directory, the solver runs
     there, and afterwards the outputs are copied back to ``ALn/RANK/inputXX/baseinputK`` and the scratch copy is removed
-    (copies left by an interrupted run are removed when the next run starts). If empty, the solver runs in place.
+    (each invocation uses a separate scratch tree; a forcibly killed run may leave a tree for manual cleanup).
+    If empty, the solver runs in place.
     The copy is made on the node where ``abics_mlref`` runs, so **the directory must be visible under the same path
     from the nodes where the solver runs** (a shared scratch file system, or a node-local directory in a single-node job).
     A node-local directory in a multi-node job is not supported yet.

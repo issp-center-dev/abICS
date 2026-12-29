@@ -50,6 +50,8 @@ import os
 import shutil
 import sys
 import time
+import tempfile
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -619,6 +621,17 @@ class IntegratedStepError(RuntimeError):
     """The reference-data step could not be completed; the reasons were logged."""
 
 
+@contextmanager
+def _isolated_scratch(scratch_dir: str, alstep: int):
+    """Each invocation owns its scratch tree; never delete a different job's data."""
+    if not scratch_dir:
+        yield ""
+        return
+    os.makedirs(scratch_dir, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f"abics_mlref_AL{alstep}_", dir=scratch_dir) as path:
+        yield os.path.abspath(path)
+
+
 def main_integrated(params_root) -> None:
     """``abics_mlref`` entry of the integrated mode: exit status 1 when the step fails."""
     try:
@@ -669,12 +682,6 @@ def run_integrated_step(params_root) -> int:
     ALstep = nextMC_index
     aldir = os.path.join(rootdir, f"AL{ALstep}")
     replica_dirs = [os.path.join(aldir, str(r)) for r in range(nreplicas)]
-    scratch_root = ""
-    if ip.scratch_dir:
-        # one directory per AL step: a rerun removes the copies left by an interrupted run
-        scratch_root = os.path.join(ip.scratch_dir, f"abics_mlref_AL{ALstep}")
-        shutil.rmtree(scratch_root, ignore_errors=True)
-        os.makedirs(scratch_root, exist_ok=True)
     progress_path = os.path.join(rootdir, al.PROGRESS_FILE)
     if ALstep == 0:
         if os.path.exists(progress_path):
@@ -754,18 +761,17 @@ def run_integrated_step(params_root) -> int:
     # --- solver runs -------------------------------------------------------
     logger.info(f"-Running {alparams.solver} for {len(tasks)} configurations")
     t0 = time.time()
-    results = run_reference_calculations(
-        tasks,
-        params_root["mlref"]["solver"],
-        ip,
-        rootdir,
-        replica_dirs,
-        ALstep,
-        os.path.join(aldir, "libE"),
-        scratch_root,
-    )
-    if scratch_root:
-        shutil.rmtree(scratch_root, ignore_errors=True)
+    with _isolated_scratch(ip.scratch_dir, ALstep) as scratch_root:
+        results = run_reference_calculations(
+            tasks,
+            params_root["mlref"]["solver"],
+            ip,
+            rootdir,
+            replica_dirs,
+            ALstep,
+            os.path.join(aldir, "libE"),
+            scratch_root,
+        )
     logger.info(f"--{len(results)} solver runs finished in {time.time() - t0:.1f} s")
     failed = [res for res in results if res.status != "ok"]
     if failed or len(results) != len(tasks):

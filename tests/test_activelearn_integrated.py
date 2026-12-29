@@ -248,8 +248,21 @@ class TestHelpers(unittest.TestCase):
                 ai.IntegratedParams.from_dict(bad)
         self.assertEqual(ai.IntegratedParams.from_dict({"nprocs": 4, "cores": 8}).cores, 8)
 
+    def test_scratch_isolation_and_cleanup(self):
+        with tempfile.TemporaryDirectory() as root:
+            sentinel = os.path.join(root, "abics_mlref_AL1")
+            os.mkdir(sentinel)
+            with ai._isolated_scratch(root, 1) as first:
+                with ai._isolated_scratch(root, 1) as second:
+                    self.assertNotEqual(first, second)
+                    self.assertTrue(os.path.isdir(first))
+                self.assertFalse(os.path.exists(second))
+                self.assertTrue(os.path.isdir(first))
+            self.assertFalse(os.path.exists(first))
+            self.assertTrue(os.path.isdir(sentinel))
+
     def test_scratch_dir_is_expanded(self):
-        with unittest.mock.patch.dict(os.environ, {"ABICS_TEST_SCRATCH": "/scr"}):
+        with unittest.mock.patch.dict(os.environ, {"ABICS_TEST_SCRATCH": "/scr", "USER": "abics-test"}):
             p = ai.IntegratedParams.from_dict({"scratch_dir": "$ABICS_TEST_SCRATCH/$USER"})
         self.assertTrue(p.scratch_dir.startswith("/scr/"))
         self.assertNotIn("$", p.scratch_dir)
