@@ -152,8 +152,12 @@ def main_impl(params_root: MutableMapping):
             exists_on_all_nodes(comm, os.path.join(aldir, al.STAGE_FILE))
             runstep = al.read_stage(aldir)
             finalrun = runstep + 1 == nstages  # we're done with this AL step
+            # Some output readers (e.g. OpenMX) depend on the current input.
+            # Do not change that input while preparing the next stage.
+            solver_input.from_directory(alparams.base_input_dir[runstep])
             if not finalrun:
-                solver_input.from_directory(alparams.base_input_dir[runstep + 1])
+                next_input = create_solver(alparams.solver, alparams).input
+                next_input.from_directory(alparams.base_input_dir[runstep + 1])
 
             logger.info(f"-Parsing {alparams.solver} results in AL0/*/input*/baseinput{runstep}...")
             if finalrun:
@@ -180,7 +184,7 @@ def main_impl(params_root: MutableMapping):
                 else:
                     energy, st = al.parse_reference_output(solver_output, input_dir, runstep)
                     rundir_list.append(
-                        al.write_next_stage_input(solver_input, st, input_dir, runstep + 1)
+                        al.write_next_stage_input(next_input, st, input_dir, runstep + 1)
                     )
 
             if finalrun:
@@ -268,8 +272,12 @@ def main_impl(params_root: MutableMapping):
             exists_on_all_nodes(comm, os.path.join(aldir, al.STAGE_FILE))
             runstep = al.read_stage(aldir)
             finalrun = runstep + 1 == nstages  # This is the last run for this AL step
+            # Some output readers (e.g. OpenMX) depend on the current input.
+            # Do not change that input while preparing the next stage.
+            solver_input.from_directory(alparams.base_input_dir[runstep])
             if not finalrun:
-                solver_input.from_directory(alparams.base_input_dir[runstep + 1])
+                next_input = create_solver(alparams.solver, alparams).input
+                next_input.from_directory(alparams.base_input_dir[runstep + 1])
 
             logger.info(f"-Parsing {alparams.solver} results in AL{nextMC_index}/*/input*/baseinput{runstep}...")
             if finalrun:
@@ -309,7 +317,7 @@ def main_impl(params_root: MutableMapping):
                 else:
                     energy, st_rel = al.parse_reference_output(solver_output, input_dir, runstep)
                     rundir_list.append(
-                        al.write_next_stage_input(solver_input, st_rel, input_dir, runstep + 1)
+                        al.write_next_stage_input(next_input, st_rel, input_dir, runstep + 1)
                     )
             rundir_list = comm.gather(rundir_list, root=0)
             if myreplica == 0 and not finalrun:
