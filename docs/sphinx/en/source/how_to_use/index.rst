@@ -219,3 +219,9 @@ Post-processing
 
 ``abics_sampling`` outputs the expectation values of physical quantities for each temperature.
 To calculate other physical quantities using the configurations sampled by ``abics_sampling`` (without resampling), use ``abics_postproc``.
+
+For lattice-gas calculations, ``abics_postproc`` reads the pre-relaxation
+structure directly from ``RANK/structure_norel.XXX.vasp`` for each saved sample.
+To save every sampled structure, set ``print_frequency = 1`` in ``[sampling]``
+before running ``abics_sampling``. If a required snapshot is missing,
+postprocessing stops and reports its path.

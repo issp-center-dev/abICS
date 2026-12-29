@@ -32,6 +32,8 @@ from abics.observer import ObserverBase
 from abics.model import Model
 
 import logging
+
+from abics.util import global_rng
 logger = logging.getLogger("main")
 
 verylargeint = sys.maxsize
@@ -99,6 +101,11 @@ class MCAlgorithm(metaclass=ABCMeta):
         """returns names of parameters (e.g., temperature)"""
         ...
 
+    def _trial_energy(self, dconfig: Any, dE: float) -> float:
+        """Use the model's trial energy when available to avoid roundoff."""
+        energy = getattr(dconfig, "trial_energy", None)
+        return self.energy + dE if energy is None else energy
+
     def run(
         self,
         nsteps: int,
@@ -149,7 +156,8 @@ class MCAlgorithm(metaclass=ABCMeta):
         output.close()
 
         logger.info("MCAlgorithm: acceptance = {}".format(self.naccepted/self.ntrials))
-        logger.info("MCAlgotithm: nfail = {} / ntrials = {}".format(self.nfail, self.ntrials))
+        logger.info("MCAlgorithm: ntrials = {}, naccepted = {}, nfail = {}".format(
+            self.ntrials, self.naccepted, self.nfail))
 
         if save_obs:
             np.save(open("obs_save.npy", "wb"), np.array(self.obs_save))
@@ -185,46 +193,26 @@ class CanonicalMonteCarlo(MCAlgorithm):
 
     # @profile
     def MCstep(self, nsubsteps_in_step: int = 1):
+        # A model may provide multistep() to make all substeps itself
+        # (see Model.multistep); the loop below is then not used.
+        multistep = getattr(self.model, "multistep", None)
+        if multistep is not None:
+            self.config, self.energy, naccepted, nfail = multistep(
+                self.config, self.energy, self.kT, nsubsteps_in_step, global_rng()
+            )
+            self.naccepted += naccepted
+            self.nfail += nfail
+            self.ntrials += nsubsteps_in_step
+            logger.debug("MCstep: multistep: {} substeps, {} accepted, {} failed".format(
+                nsubsteps_in_step, naccepted, nfail))
+            return
+
         for istep in range(nsubsteps_in_step):
-            dconfig, dE = self.model.trialstep(self.config, self.energy)
-            # if self.energy == float("inf"):
-            #    self.config = self.model.newconfig(self.config, dconfig)
-            #    self.energy = dE
-            accepted = True
-            if dE >= 0.0:
-                accept_probability = np.exp(-dE / self.kT)
-                trial_rand = rand.random()
-                accepted = trial_rand <= accept_probability
-
-            if accepted:
-                self.config = self.model.newconfig(self.config, dconfig)
-                self.energy += dE
-                self.naccepted += 1
-            self.ntrials += 1
-
-            logger.debug("MCstep: dE/kT = {:e}".format(dE/self.kT))
-            if dE >= 0.0:
-                logger.debug("MCstep: prob  = {}".format(accept_probability))
-                logger.debug("MCstep: rand  = {}".format(trial_rand))
-            logger.debug("MCstep: {}".format("accepted" if accepted else "rejected"))
-
-    def parameters(self):
-        return [self.kT]
-
-    def param_names(self):
-        return ["Temperature"]
-
-
-class WeightedCanonicalMonteCarlo(CanonicalMonteCarlo):
-    def __init__(self, model: Model, kT: float, config):
-        super().__init__(model, kT, config)
-
-    # @profile
-    def MCstep(self, nsubsteps_in_step: int = 1):
-        for istep in range(nsubsteps_in_step):
+            # trialstep may return (dconfig, dE) or (dconfig, dE, dW)
+            # where dW is the log of the proposal weight ratio.
+            # dW = NaN means that no move could be proposed;
+            # such a trial is counted in nfail and never accepted.
             dconfig, dE, *opt = self.model.trialstep(self.config, self.energy)
-
-            # ln weight factor
             dW = opt[0] if len(opt) > 0 else 0.0
 
             if np.isnan(dW):
@@ -242,8 +230,9 @@ class WeightedCanonicalMonteCarlo(CanonicalMonteCarlo):
                     accepted = True
 
             if accepted:
+                trial_energy = self._trial_energy(dconfig, dE)
                 self.config = self.model.newconfig(self.config, dconfig)
-                self.energy += dE
+                self.energy = trial_energy
                 self.naccepted += 1
 
             self.ntrials += 1
@@ -254,6 +243,19 @@ class WeightedCanonicalMonteCarlo(CanonicalMonteCarlo):
                 logger.debug("MCstep: prob  = {}".format(accept_probability))
                 logger.debug("MCstep: rand  = {}".format(trial_rand))
             logger.debug("MCstep: {}".format("accepted" if accepted else "rejected"))
+
+    def parameters(self):
+        return [self.kT]
+
+    def param_names(self):
+        return ["Temperature"]
+
+
+class WeightedCanonicalMonteCarlo(CanonicalMonteCarlo):
+    """Kept for backward compatibility; CanonicalMonteCarlo handles dW itself."""
+
+    def __init__(self, model: Model, kT: float, config):
+        super().__init__(model, kT, config)
 
 class RandomSampling(CanonicalMonteCarlo):
     def MCstep(self, nsubsteps_in_step: int = 1):
@@ -274,3 +276,22 @@ def write_obs_header(output, calc_state: MCAlgorithm, observer: ObserverBase):
     for name in observer.obs_names():
         output.write(f"# ${i}: {name}\n")
         i+=1
+
+
+def write_acceptance_ratio(filename: str, Ts, ntrials, naccepted, nfail):
+    """
+    Write the acceptance ratio and the trial counts for each temperature.
+
+    Columns: temperature, acceptance ratio (naccepted / ntrials),
+    ntrials, naccepted, nfail. nfail is the number of trials for which
+    no move could be proposed; they are included in ntrials and never accepted.
+    """
+    with open(filename, "w") as f:
+        f.write("# $1: temperature\n")
+        f.write("# $2: acceptance ratio (naccepted / ntrials)\n")
+        f.write("# $3: ntrials\n")
+        f.write("# $4: naccepted\n")
+        f.write("# $5: nfail (trials with no move to propose)\n")
+        for T, trial, acc, fail in zip(Ts, ntrials, naccepted, nfail):
+            ratio = acc / trial if trial > 0 else float("nan")
+            f.write(f"{T} {ratio} {trial} {acc} {fail}\n")
