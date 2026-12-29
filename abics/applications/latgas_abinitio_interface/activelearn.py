@@ -227,8 +227,8 @@ def read_obs_energies(mc_replica_dir: str) -> List[float]:
     The energy column is located by its header name
     (:data:`ENERGY_COLUMN_NAMES`).  If ``obs.dat`` has no header, the
     energies are taken from column 0 of ``obs_save.npy`` (the internal
-    energy), which corresponds line by line to ``obs.dat`` only when
-    ``print_frequency`` equals ``sample_frequency``; a warning is logged.
+    energy), which corresponds line by line to ``obs.dat`` only when every recorded sample has a corresponding printed row; a warning is logged.
+    A row-count mismatch is rejected rather than assigning energies to different configurations.
     """
     columns: Dict[str, int] = {}
     lines: List[List[str]] = []
@@ -253,13 +253,14 @@ def read_obs_energies(mc_replica_dir: str) -> List[float]:
     logger.warning(
         f"{mc_replica_dir}/obs.dat has no header naming the energy column; "
         "taking the energies from obs_save.npy, which match the structures only if "
-        "print_frequency equals sample_frequency."
+        "every sample has a corresponding printed row."
     )
     obs = np.load(os.path.join(mc_replica_dir, "obs_save.npy"))
-    if obs.shape[0] < len(lines):
+    if obs.ndim != 2 or obs.shape[1] < 1 or obs.shape[0] != len(lines):
         raise ValueError(
-            f"{mc_replica_dir}/obs_save.npy has {obs.shape[0]} rows but obs.dat has "
-            f"{len(lines)} samples; the energies of the samples cannot be determined."
+            f"{mc_replica_dir}/obs_save.npy has shape {obs.shape} but obs.dat has "
+            f"{len(lines)} samples; the energies cannot be matched one-to-one. "
+            "Use obs.dat with a named energy column or regenerate matching histories."
         )
     return [float(obs[i, 0]) for i in range(len(lines))]
 

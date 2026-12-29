@@ -101,17 +101,20 @@ class TestReferenceCandidates(unittest.TestCase):
                 f.write("0\t1000.0\t-1.0\t-1.5\n1\t1000.0\t-2.0\t-2.5\n")
             np.save(
                 os.path.join(tmpdir, "obs_save.npy"),
-                np.array([[-1.0, -1.5], [-2.0, -2.5], [-3.0, -3.5]]),
+                np.array([[-1.0, -1.5], [-2.0, -2.5]]),
             )
             with self.assertLogs("main", level="WARNING") as logs:
                 self.assertEqual(al.read_obs_energies(tmpdir), [-1.0, -2.0])
             self.assertIn("no header", logs.output[0])
 
-            # obs_save.npy shorter than obs.dat: the energies cannot be determined
-            np.save(os.path.join(tmpdir, "obs_save.npy"), np.array([[-1.0, -1.5]]))
-            with self.assertLogs("main", level="WARNING"):
-                with self.assertRaises(ValueError):
-                    al.read_obs_energies(tmpdir)
+            # A shorter or longer history cannot be aligned by row number.
+            for obs in (np.array([[-1.0, -1.5]]),
+                        np.array([[-1.0, -1.5], [-2.0, -2.5], [-3.0, -3.5]]),
+                        np.array([-1.0, -2.0])):
+                np.save(os.path.join(tmpdir, "obs_save.npy"), obs)
+                with self.assertLogs("main", level="WARNING"):
+                    with self.assertRaisesRegex(ValueError, "one-to-one"):
+                        al.read_obs_energies(tmpdir)
 
     def test_registered_reader_is_used_for_its_sampler_only(self):
         def reader(mc_replica_dir):
