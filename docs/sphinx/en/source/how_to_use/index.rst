@@ -117,10 +117,13 @@ OpenMX
 
   - Please set the reference file name as ``base.dat`` .
   - If ``DATA.PATH`` is not given, ``../DFT_DATA19`` relative to the directory of the ``openmx`` executable specified by ``path`` is used.
+  - An explicit relative ``DATA.PATH`` is resolved against the directory in which abICS is launched, before OpenMX changes into its run directory.
 
 - Set ``run_scheme`` to ``mpi_spawn_wrapper``. abICS starts OpenMX with ``MPI_Comm_spawn``.
 
   - With Intel MPI, set the environment variable ``I_MPI_SPAWN=on``; otherwise ``MPI_Comm_spawn`` fails.
+  - If Intel MPI still stalls in solver finalization, try setting ``I_MPI_ASYNC_PROGRESS=1``.
+  - To avoid reusing an old result, the runner removes the previous ``.out``, ``.dat#`` and ``.xyz`` for the current System.Name before starting OpenMX and requires new nonempty files.
   - To bound the wait for completion status after spawning, set ``ABICS_MPI_SPAWN_TIMEOUT``
     to a positive number of seconds (choose a value suitable for the solver).
     If unset, the wait is unbounded and the batch job walltime still applies.

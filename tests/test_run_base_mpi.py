@@ -88,6 +88,15 @@ class TestSpawnWrapper(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             _wait_spawn_status([str(self.statusdir)], 1, timeout=0)
 
+    def test_progress_runs_until_all_children_complete(self):
+        calls = []
+        def progress():
+            calls.append(1)
+            (self.statusdir / f"child{len(calls)}.done").write_text("0")
+        _wait_spawn_status([str(self.statusdir)], 2, timeout=1,
+                           poll_interval=0.001, progress=progress)
+        self.assertEqual(len(calls), 2)
+
     def test_partial_status_is_not_complete(self):
         (self.statusdir / "unfinished").write_text("0")
         with self.assertRaises(TimeoutError):
