@@ -6,10 +6,15 @@ Output Files Format
 
 ``RANK`` means the rank of process (replica) (``0, 1, ...``).
 
-``RANK/structure.XXX.vasp``
-==============================
-The atomic coordinates for each step are saved in the POSCAR file format of VASP.
-``XXX`` in the filename corresponds to the index of the step.
+``RANK/structure_norel.XXX.vasp`` and ``RANK/structure.XXX.vasp``
+========================================================================
+For each printed sample, abICS saves two VASP POSCAR files.
+``XXX`` is the snapshot index, starting at 0.
+
+* ``structure_norel.XXX.vasp`` stores the pre-relaxation structure used by
+  the observer during sampling and read by ``abics_postproc``.
+* ``structure.XXX.vasp`` stores the structure returned by the sampling solver.
+  It may have different coordinates or omit species ignored by the solver.
 
 Example::
 

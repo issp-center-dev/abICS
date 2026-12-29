@@ -253,6 +253,11 @@ For details, please refer to the <a class="reference internal" href="../tutorial
 <h2><span class="section-number">3.8. </span>Post-processing<a class="headerlink" href="#post-processing" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code> outputs the expectation values of physical quantities for each temperature.
 To calculate other physical quantities using the configurations sampled by <code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code> (without resampling), use <code class="docutils literal notranslate"><span class="pre">abics_postproc</span></code>.</p>
+<p>For lattice-gas calculations, <code class="docutils literal notranslate"><span class="pre">abics_postproc</span></code> reads the pre-relaxation
+structure directly from <code class="docutils literal notranslate"><span class="pre">RANK/structure_norel.XXX.vasp</span></code> for each saved sample.
+To save every sampled structure, set <code class="docutils literal notranslate"><span class="pre">print_frequency</span> <span class="pre">=</span> <span class="pre">1</span></code> in <code class="docutils literal notranslate"><span class="pre">[sampling]</span></code>
+before running <code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code>. If a required snapshot is missing,
+postprocessing stops and reports its path.</p>
 </section>
 </section>
 

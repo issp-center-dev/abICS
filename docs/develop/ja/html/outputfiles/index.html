@@ -37,10 +37,16 @@
   <section id="id1">
 <h1><span class="section-number">6. </span>出力ファイルフォーマット<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h1>
 <p><code class="docutils literal notranslate"><span class="pre">RANK</span></code> はプロセス番号＝レプリカ番号を表します。</p>
-<section id="rank-structure-xxx-vasp">
-<h2><span class="section-number">6.1. </span><code class="docutils literal notranslate"><span class="pre">RANK/structure.XXX.vasp</span></code><a class="headerlink" href="#rank-structure-xxx-vasp" title="Link to this heading">¶</a></h2>
-<p>各ステップごとの原子配置が VASP の POSCAR ファイル形式で出力されます。
-ステップ番号がファイル名の <code class="docutils literal notranslate"><span class="pre">XXX</span></code> に入ります。</p>
+<section id="rank-structure-norel-xxx-vasp-rank-structure-xxx-vasp">
+<h2><span class="section-number">6.1. </span><code class="docutils literal notranslate"><span class="pre">RANK/structure_norel.XXX.vasp</span></code> と <code class="docutils literal notranslate"><span class="pre">RANK/structure.XXX.vasp</span></code><a class="headerlink" href="#rank-structure-norel-xxx-vasp-rank-structure-xxx-vasp" title="Link to this heading">¶</a></h2>
+<p>サンプルを出力するたびに、2つの構造を VASP の POSCAR 形式で保存します。
+<code class="docutils literal notranslate"><span class="pre">XXX</span></code> は保存した順に 0 から付ける通し番号です。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">structure_norel.XXX.vasp</span></code> は、サンプリング中の物理量の計算に使った緩和前の構造です。
+<code class="docutils literal notranslate"><span class="pre">abics_postproc</span></code> もこのファイルを読み込みます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">structure.XXX.vasp</span></code> は、サンプリング用のソルバーが返した構造です。
+原子座標が変わったり、ソルバーが無視した元素が含まれていなかったりする場合があります。</p></li>
+</ul>
 <p>例:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>Mg8 Al16 O32
 1.0
@@ -185,7 +191,7 @@ direct
 <li class="toctree-l1"><a class="reference internal" href="../tutorial/index.html">4. チュートリアル</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../inputfiles/index.html">5. 入力ファイルフォーマット</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">6. 出力ファイルフォーマット</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#rank-structure-xxx-vasp">6.1. <code class="docutils literal notranslate"><span class="pre">RANK/structure.XXX.vasp</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#rank-structure-norel-xxx-vasp-rank-structure-xxx-vasp">6.1. <code class="docutils literal notranslate"><span class="pre">RANK/structure_norel.XXX.vasp</span></code> と <code class="docutils literal notranslate"><span class="pre">RANK/structure.XXX.vasp</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#rank-mine-vasp">6.2. <code class="docutils literal notranslate"><span class="pre">RANK/minE.vasp</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#rank-obs-dat">6.3. <code class="docutils literal notranslate"><span class="pre">RANK/obs.dat</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#rank-obs-save-npy">6.4. <code class="docutils literal notranslate"><span class="pre">RANK/obs_save.npy</span></code></a></li>

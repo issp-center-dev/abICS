@@ -36,10 +36,16 @@
   <section id="output-files-format">
 <h1><span class="section-number">6. </span>Output Files Format<a class="headerlink" href="#output-files-format" title="Link to this heading">¶</a></h1>
 <p><code class="docutils literal notranslate"><span class="pre">RANK</span></code> means the rank of process (replica) (<code class="docutils literal notranslate"><span class="pre">0,</span> <span class="pre">1,</span> <span class="pre">...</span></code>).</p>
-<section id="rank-structure-xxx-vasp">
-<h2><span class="section-number">6.1. </span><code class="docutils literal notranslate"><span class="pre">RANK/structure.XXX.vasp</span></code><a class="headerlink" href="#rank-structure-xxx-vasp" title="Link to this heading">¶</a></h2>
-<p>The atomic coordinates for each step are saved in the POSCAR file format of VASP.
-<code class="docutils literal notranslate"><span class="pre">XXX</span></code> in the filename corresponds to the index of the step.</p>
+<section id="rank-structure-norel-xxx-vasp-and-rank-structure-xxx-vasp">
+<h2><span class="section-number">6.1. </span><code class="docutils literal notranslate"><span class="pre">RANK/structure_norel.XXX.vasp</span></code> and <code class="docutils literal notranslate"><span class="pre">RANK/structure.XXX.vasp</span></code><a class="headerlink" href="#rank-structure-norel-xxx-vasp-and-rank-structure-xxx-vasp" title="Link to this heading">¶</a></h2>
+<p>For each printed sample, abICS saves two VASP POSCAR files.
+<code class="docutils literal notranslate"><span class="pre">XXX</span></code> is the snapshot index, starting at 0.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">structure_norel.XXX.vasp</span></code> stores the pre-relaxation structure used by
+the observer during sampling and read by <code class="docutils literal notranslate"><span class="pre">abics_postproc</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">structure.XXX.vasp</span></code> stores the structure returned by the sampling solver.
+It may have different coordinates or omit species ignored by the solver.</p></li>
+</ul>
 <p>Example:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>Mg8 Al16 O32
 1.0
@@ -184,7 +190,7 @@ They are included in the number of trials and are never accepted.</p>
 <li class="toctree-l1"><a class="reference internal" href="../tutorial/index.html">4. Tutorial</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../inputfiles/index.html">5. Input Files Format</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">6. Output Files Format</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#rank-structure-xxx-vasp">6.1. <code class="docutils literal notranslate"><span class="pre">RANK/structure.XXX.vasp</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#rank-structure-norel-xxx-vasp-and-rank-structure-xxx-vasp">6.1. <code class="docutils literal notranslate"><span class="pre">RANK/structure_norel.XXX.vasp</span></code> and <code class="docutils literal notranslate"><span class="pre">RANK/structure.XXX.vasp</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#rank-mine-vasp">6.2. <code class="docutils literal notranslate"><span class="pre">RANK/minE.vasp</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#rank-obs-dat">6.3. <code class="docutils literal notranslate"><span class="pre">RANK/obs.dat</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#rank-obs-save-npy">6.4. <code class="docutils literal notranslate"><span class="pre">RANK/obs_save.npy</span></code></a></li>
