@@ -98,14 +98,18 @@ def main_impl(params_root: MutableMapping):
                 with open("baseinput.progress", "r") as fi:
                     runstep = int(fi.readlines()[-1]) + 1
 
-            if runstep + 1 == len(alparams.base_input_dir):
-                # we're done with this AL step
-                finalrun = True
-                # Some solvers (e.g. OpenMX) need their input to read results.
+            finalrun = runstep + 1 == len(alparams.base_input_dir)
+            # Resolve solver metadata relative to the original launch directory,
+            # not the AL replica directory entered for legacy file bookkeeping.
+            stage_cwd = os.getcwd()
+            os.chdir(rootdir)
+            try:
                 solver_input.from_directory(alparams.base_input_dir[runstep])
-            else:
-                finalrun = False
-                solver_input.from_directory(alparams.base_input_dir[runstep + 1])
+                if not finalrun:
+                    next_input = create_solver(alparams.solver, alparams).input
+                    next_input.from_directory(alparams.base_input_dir[runstep + 1])
+            finally:
+                os.chdir(stage_cwd)
             energies = []
 
             # Preparing ignored species structure to add in postprocess
@@ -149,7 +153,7 @@ def main_impl(params_root: MutableMapping):
                     )
                     energies.append([energy])
                 else:
-                    solver_input.update_info_by_structure(st)
+                    next_input.update_info_by_structure(st)
                     inputfile = os.path.abspath(
                         os.path.join(
                             str(myreplica),
@@ -157,7 +161,7 @@ def main_impl(params_root: MutableMapping):
                             f"baseinput{runstep+1}",
                         )
                     )
-                    solver_input.write_input(inputfile)
+                    next_input.write_input(inputfile)
                     rundir_list.append(inputfile)
             rundir_list = comm.gather(rundir_list, root=0)
             if myreplica == 0 and not finalrun:
@@ -298,15 +302,18 @@ def main_impl(params_root: MutableMapping):
                 with open(os.path.join(os.pardir, "baseinput.progress"), "r") as fi:
                     runstep = int(fi.readlines()[-1]) + 1
 
-            if runstep + 1 == len(alparams.base_input_dir):
-                # This is the last run for this AL step
-                finalrun = True
-                # Some solvers (e.g. OpenMX) need their input to read results.
+            finalrun = runstep + 1 == len(alparams.base_input_dir)
+            # Resolve solver metadata relative to the original launch directory,
+            # not the AL replica directory entered for legacy file bookkeeping.
+            stage_cwd = os.getcwd()
+            os.chdir(rootdir)
+            try:
                 solver_input.from_directory(alparams.base_input_dir[runstep])
-
-            else:
-                finalrun = False
-                solver_input.from_directory(alparams.base_input_dir[runstep + 1])
+                if not finalrun:
+                    next_input = create_solver(alparams.solver, alparams).input
+                    next_input.from_directory(alparams.base_input_dir[runstep + 1])
+            finally:
+                os.chdir(stage_cwd)
 
             logger.info(f"-Parsing {alparams.solver} results in AL{nextMC_index}/*/input*/baseinput{runstep}...")
             if finalrun:
@@ -358,11 +365,11 @@ def main_impl(params_root: MutableMapping):
                     relax_max.append([dmax_id, dmax])
 
                 else:
-                    solver_input.update_info_by_structure(st_rel)
+                    next_input.update_info_by_structure(st_rel)
                     filename = os.path.abspath(
                         os.path.join(fmtstr.format(i), f"baseinput{runstep+1}")
                     )
-                    solver_input.write_input(filename)
+                    next_input.write_input(filename)
                     rundir_list.append(filename)
             rundir_list = comm.gather(rundir_list, root=0)
             if myreplica == 0 and not finalrun:
