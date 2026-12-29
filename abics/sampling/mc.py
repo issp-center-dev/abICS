@@ -32,6 +32,8 @@ from abics.observer import ObserverBase
 from abics.model import Model
 
 import logging
+
+from abics.util import global_rng
 logger = logging.getLogger("main")
 
 verylargeint = sys.maxsize
@@ -98,6 +100,11 @@ class MCAlgorithm(metaclass=ABCMeta):
     def param_names(self) -> list:
         """returns names of parameters (e.g., temperature)"""
         ...
+
+    def _trial_energy(self, dconfig: Any, dE: float) -> float:
+        """Use the model's trial energy when available to avoid roundoff."""
+        energy = getattr(dconfig, "trial_energy", None)
+        return self.energy + dE if energy is None else energy
 
     def run(
         self,
@@ -186,6 +193,20 @@ class CanonicalMonteCarlo(MCAlgorithm):
 
     # @profile
     def MCstep(self, nsubsteps_in_step: int = 1):
+        # A model may provide multistep() to make all substeps itself
+        # (see Model.multistep); the loop below is then not used.
+        multistep = getattr(self.model, "multistep", None)
+        if multistep is not None:
+            self.config, self.energy, naccepted, nfail = multistep(
+                self.config, self.energy, self.kT, nsubsteps_in_step, global_rng()
+            )
+            self.naccepted += naccepted
+            self.nfail += nfail
+            self.ntrials += nsubsteps_in_step
+            logger.debug("MCstep: multistep: {} substeps, {} accepted, {} failed".format(
+                nsubsteps_in_step, naccepted, nfail))
+            return
+
         for istep in range(nsubsteps_in_step):
             # trialstep may return (dconfig, dE) or (dconfig, dE, dW)
             # where dW is the log of the proposal weight ratio.
@@ -209,8 +230,9 @@ class CanonicalMonteCarlo(MCAlgorithm):
                     accepted = True
 
             if accepted:
+                trial_energy = self._trial_energy(dconfig, dE)
                 self.config = self.model.newconfig(self.config, dconfig)
-                self.energy += dE
+                self.energy = trial_energy
                 self.naccepted += 1
 
             self.ntrials += 1

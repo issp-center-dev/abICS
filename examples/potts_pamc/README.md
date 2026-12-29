@@ -28,6 +28,14 @@ so no external solver is needed.
 | `L8/input.toml`, `L16/input.toml` | Inputs for the $L \times L$ lattices with $L$ = 8, 16 (`sampler = "PAMC"`). They differ only in `L` |
 | `exact_ising.py` | Prints the exact internal energy, free energy and squared magnetization per site in the thermodynamic limit (requires SciPy) |
 
+## Optional acceleration
+
+The default `[config] multistep = true` uses Numba when available and a Python
+block kernel otherwise. Set `multistep = "python"` to force the Python block
+or `multistep = false` to use the individual-trial implementation.
+For a fixed seed these modes give the same trajectory in the current version,
+but older releases used a different random-number sequence.
+
 ## How to run
 
 The number of MPI processes must not be smaller than the number of replicas
@@ -36,7 +44,7 @@ The number of MPI processes must not be smaller than the number of replicas
 ```bash
 cd L8
 
-# Sampling (about half a minute for L = 8)
+# Sampling
 mpiexec -np 4 abics_sampling input.toml
 
 # Exact solution for comparison

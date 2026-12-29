@@ -7,7 +7,7 @@ Getting started with the Potts model
 This section explains how to run and analyze a sampling calculation of abICS
 by using the Potts model, which is built into abICS.
 Neither a first-principles code nor a machine learning model is needed, and
-each calculation finishes in about a minute on a laptop.
+the runtime depends on the hardware and whether Numba is installed.
 It is recommended to try this section first to check the installation and to
 get used to the workflow before proceeding to the following sections.
 
@@ -71,6 +71,13 @@ The input file ``examples/potts/L8/input.toml`` for the :math:`8 \times 8` latti
 
 - ``[config]`` section specifies the model: the number of states ``Q`` and the lattice size ``L``.
 
+The optional ``[config] multistep`` key defaults to ``true``. With Numba installed,
+one sweep is compiled; without it the Python kernel is used.
+Use ``multistep = "python"`` to force the Python block implementation, or
+``multistep = false`` for individual trial steps. The same seed gives the same
+trajectory across these modes in the current implementation, but not in older releases
+that used a different random-number sequence.
+
 See :doc:`../inputfiles/index` for details.
 The directories ``L16`` and ``L24`` contain the inputs that differ only in ``L``.
 
@@ -93,7 +100,7 @@ The number of MPI processes must not be smaller than the number of replicas.
    reduce ``nreplicas`` or use the corresponding option of your MPI
    (for example ``--oversubscribe`` for Open MPI).
 
-The calculation finishes in about half a minute, and the following files are created in the current directory.
+The following files are created in the current directory.
 
 - ``energy.dat``, ``magnetization.dat``
 
@@ -179,7 +186,7 @@ The input file ``examples/potts_pamc/L8/input.toml`` is as follows.
    [sampling]
    sampler = "PAMC"
    nreplicas = 4
-   nprocs_per_replica = 1 
+   nprocs_per_replica = 1
    kTstart = 2.0
    kTend = 0.5
    kTnum = 16
@@ -210,7 +217,6 @@ Running the calculation
    $ mpiexec -np 4 abics_sampling input.toml
 
 The number of MPI processes must not be smaller than ``nreplicas`` in this case, too.
-The calculation finishes in about half a minute.
 No post-processing tool is needed; the following files are written by ``abics_sampling``.
 
 - ``energy.dat``

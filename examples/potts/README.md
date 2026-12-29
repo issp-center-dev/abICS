@@ -15,7 +15,7 @@ boundary condition.
 
 The model is built into `abICS` (`type = 'potts'` in `[sampling.solver]`),
 so neither a first-principles code nor a machine-learning model is needed,
-and a run finishes in about a minute on a laptop.
+and runtime depends on hardware and whether Numba is installed.
 It is therefore a convenient first example for learning how sampling with
 `abICS` is run and analyzed.
 
@@ -36,6 +36,14 @@ replicas (`kTstart = 0.9` to `kTend = 1.3`) are chosen around it.
 `abICS` and an MPI implementation (see the top-level README). Nothing else
 is required.
 
+## Optional acceleration
+
+The default `[config] multistep = true` uses Numba when available and a Python
+block kernel otherwise. Set `multistep = "python"` to force the Python block
+or `multistep = false` to use the individual-trial implementation.
+For a fixed seed these modes give the same trajectory in the current version,
+but older releases used a different random-number sequence.
+
 ## How to run
 
 The number of MPI processes must not be smaller than the number of replicas
@@ -45,7 +53,7 @@ The number of MPI processes must not be smaller than the number of replicas
 ```bash
 cd L8
 
-# 1. Sampling (about half a minute for L = 8)
+# 1. Sampling
 mpiexec -np 8 abics_sampling input.toml
 
 # 2. Reorder the samples of each replica by temperature (creates Tseparate/)
