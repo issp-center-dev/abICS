@@ -33,7 +33,6 @@ import numpy as np
 
 from abics import __version__
 from .model_setup import perturb_structure
-from .base_solver import SolverOutputError
 
 
 class Run(metaclass=ABCMeta):
@@ -754,7 +753,7 @@ class Runner:
         self.run.submit(self.solver_name, solverinput, output_dir)
         try:
             results = self.output.get_results(output_dir)
-        except (SolverOutputError, OSError) as e:
+        except Exception as e:
             # Name the run, then abort the whole MPI job: an exception (like the exit()
             # the parsers used to call) would end only this rank, and the other ranks
             # would wait forever in their next collective.

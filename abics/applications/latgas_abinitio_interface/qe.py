@@ -403,30 +403,30 @@ class QESolver(SolverBase):
             path = os.path.join(workdir, "pwscf.save", "data-file-schema.xml")
             try:
                 tree = ET.parse(path)
+                root = tree.getroot()
+                A = np.zeros((3, 3))
+                child = root.find("input").find("atomic_structure").find("cell")
+                for i in range(3):
+                    A[:, i] = list(map(float, child.find("a{}".format(i + 1)).text.split()))
+                A *= Bohr2AA
+
+                species = []
+                positions = []
+                output = root.find("output")
+                child = output.find("atomic_structure").find("atomic_positions")
+                for itr in child.iter("atom"):
+                    species.append(itr.attrib["name"])
+                    pos = list(map(lambda x: float(x) * Bohr2AA, itr.text.split()))
+                    positions.append(pos)
+
+                structure = Structure(A, species, positions, coords_are_cartesian=True)
+                child = output.find("total_energy").find("etot")
+                ene = hartree2eV * float(child.text)
+
+                Phys = namedtuple("PhysValues", ("energy", "structure"))
+                return Phys(np.float64(ene), structure)
             except Exception as e:
                 raise SolverOutputError(f"QE output {path} is missing or unreadable: {e}") from e
-            root = tree.getroot()
-            A = np.zeros((3, 3))
-            child = root.find("input").find("atomic_structure").find("cell")
-            for i in range(3):
-                A[:, i] = list(map(float, child.find("a{}".format(i + 1)).text.split()))
-            A *= Bohr2AA
-
-            species = []
-            positions = []
-            output = root.find("output")
-            child = output.find("atomic_structure").find("atomic_positions")
-            for itr in child.iter("atom"):
-                species.append(itr.attrib["name"])
-                pos = list(map(lambda x: float(x) * Bohr2AA, itr.text.split()))
-                positions.append(pos)
-
-            structure = Structure(A, species, positions, coords_are_cartesian=True)
-            child = output.find("total_energy").find("etot")
-            ene = hartree2eV * float(child.text)
-
-            Phys = namedtuple("PhysValues", ("energy", "structure"))
-            return Phys(np.float64(ene), structure)
 
     def solver_run_schemes(self):
         """

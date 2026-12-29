@@ -76,6 +76,16 @@ class TestQE(unittest.TestCase):
             self.solver.output.get_results(os.path.join(self.workdir, "broken"))
         self.assertIn("broken", str(cm.exception))
 
+    def test_incomplete_but_well_formed_output_raises(self):
+        broken = os.path.join(self.workdir, "incomplete", "pwscf.save")
+        os.makedirs(broken, exist_ok=True)
+        with open(os.path.join(broken, "data-file-schema.xml"), "w") as f:
+            f.write("<espresso><output/></espresso>")
+        with self.assertRaises(SolverOutputError) as cm:
+            self.solver.output.get_results(os.path.join(self.workdir, "incomplete"))
+        self.assertIn("incomplete", str(cm.exception))
+        self.assertIsNotNone(cm.exception.__cause__)
+
     def test_input(self):
         self.solver.input.from_directory(os.path.join(self.datadir, "baseinput"))
         A = 4.0 * np.eye(3)
