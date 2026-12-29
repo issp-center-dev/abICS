@@ -6,10 +6,15 @@ Output Files Format
 
 ``RANK`` means the rank of process (replica) (``0, 1, ...``).
 
-``RANK/structure.XXX.vasp``
-==============================
-The atomic coordinates for each step are saved in the POSCAR file format of VASP.
-``XXX`` in the filename corresponds to the index of the step.
+``RANK/structure_norel.XXX.vasp`` and ``RANK/structure.XXX.vasp``
+========================================================================
+For each printed sample, abICS saves two VASP POSCAR files.
+``XXX`` is the snapshot index, starting at 0.
+
+* ``structure_norel.XXX.vasp`` stores the pre-relaxation structure used by
+  the observer during sampling and read by ``abics_postproc``.
+* ``structure.XXX.vasp`` stores the structure returned by the sampling solver.
+  It may have different coordinates or omit species ignored by the solver.
 
 Example::
 
@@ -92,8 +97,16 @@ Example::
 
 ``RANK/acceptance_ratio.dat``
 ===============================
-Acceptance ratio of Monte Carlo steps for each temperature.
-The first column is temperature and the second column is acceptance ratio (number of accepted / number of trials).
+Acceptance ratio and trial counts of Monte Carlo steps for each temperature.
+
+- The 1st column is temperature.
+- The 2nd column is the acceptance ratio (number of accepted / number of trials).
+- The 3rd column is the number of trials ``ntrials``.
+- The 4th column is the number of accepted trials ``naccepted``.
+- The 5th column is the number of trials for which no move could be proposed, ``nfail``.
+
+``nfail`` counts trials such as a grandcanonical move that tries to remove a species that is absent.
+They are included in the number of trials and are never accepted.
 
 ``logZ.dat``
 ==============

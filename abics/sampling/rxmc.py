@@ -26,7 +26,7 @@ import numpy.random as rand
 
 from abics.model import Model
 from abics.observer import ObserverBase
-from abics.sampling.mc import verylargeint, MCAlgorithm, write_obs_header
+from abics.sampling.mc import verylargeint, MCAlgorithm, write_obs_header, write_acceptance_ratio
 from abics.sampling.mc_mpi import ParallelMC
 from abics.util import pickle_dump, pickle_load, numpy_save, numpy_load
 
@@ -171,6 +171,7 @@ class TemperatureRX_MPI(ParallelMC):
         self.Lreload = False
         self.ntrials = np.zeros(self.procs, dtype=np.int64)
         self.naccepted = np.zeros(self.procs, dtype=np.int64)
+        self.nfail = np.zeros(self.procs, dtype=np.int64)
         if not (self.procs == self.nreplicas == len(self.kTs)):
             if self.rank == 0:
                 print(
@@ -184,7 +185,9 @@ class TemperatureRX_MPI(ParallelMC):
         self.mycalc.kT = self.kTs[self.rank_to_T[self.rank]]
         self.mycalc.config = pickle_load(os.path.join(str(self.rank), "calc.pickle"))
         self.obs_save0 = numpy_load(os.path.join(str(self.rank), "obs_save.npy"))
-        self.mycalc.energy = self.obs_save0[-1, 0]
+        # The first observable can be the internal energy, while replica
+        # exchange needs the sampling energy (E - sum(mu_i N_i)).
+        self.mycalc.energy = self.mycalc.model.energy(self.mycalc.config)
         self.Trank_hist0 = numpy_load(os.path.join(str(self.rank), "Trank_hist.npy"))
         self.kT_hist0 = numpy_load(os.path.join(str(self.rank), "kT_hist.npy"))
         rand_state = pickle_load(os.path.join(str(self.rank), "rand_state.pickle"))
@@ -337,14 +340,17 @@ class TemperatureRX_MPI(ParallelMC):
                 write_obs_header(output, self.mycalc, observer)
             ntrials = self.mycalc.ntrials
             naccepted = self.mycalc.naccepted
+            nfail = self.mycalc.nfail
             for i in range(1, nsteps + 1):
                 self.mycalc.MCstep(nsubsteps_in_step)
                 if i % RXtrial_frequency == 0:
                     iT = self.rank_to_T[self.rank]
                     self.ntrials[iT] += self.mycalc.ntrials - ntrials
                     self.naccepted[iT] += self.mycalc.naccepted - naccepted
+                    self.nfail[iT] += self.mycalc.nfail - nfail
                     ntrials = self.mycalc.ntrials
                     naccepted = self.mycalc.naccepted
+                    nfail = self.mycalc.nfail
 
                     self.Xtrial(XCscheme)
                     XCscheme = (XCscheme + 1) % 2
@@ -365,13 +371,15 @@ class TemperatureRX_MPI(ParallelMC):
             iT = self.rank_to_T[self.rank]
             self.ntrials[iT] += self.mycalc.ntrials - ntrials
             self.naccepted[iT] += self.mycalc.naccepted - naccepted
+            self.nfail[iT] += self.mycalc.nfail - nfail
 
-        with open("acceptance_ratio.dat", "w") as f:
-            for T, acc, trial in zip(self.kTs, self.naccepted, self.ntrials):
-                if trial > 0:
-                    f.write(f"{self.E2T*T} {acc/trial}\n")
-                else:
-                    f.write(f"{self.E2T*T} {acc}/{trial}\n")
+        write_acceptance_ratio(
+            "acceptance_ratio.dat",
+            [self.E2T * T for T in self.kTs],
+            self.ntrials,
+            self.naccepted,
+            self.nfail,
+        )
 
         if nsample != 0:
             obs_buffer = np.empty(obs.shape)

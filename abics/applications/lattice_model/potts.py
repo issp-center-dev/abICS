@@ -95,18 +95,103 @@ class Observer(ObserverBase):
         return (calc_state.energy, mag)
 
 
+def _multistep_kernel(spins, shape, Q, kT, nsteps, rng):
+    """nsteps single-spin Metropolis steps on spins (flattened, C order; changed in place).
+
+    The random numbers are drawn in the order of Potts.trialstep followed by CanonicalMonteCarlo.MCstep:
+    one per lattice dimension for the site, one for the new spin value and, unless the energy decreases,
+    one for the acceptance. Returns the energy change, the number of accepted steps and the change of the
+    number of spins with value 0.
+    """
+    ndim = len(shape)
+    denergy_total = 0.0
+    naccepted = 0
+    dN_zero = 0
+    index = np.zeros(ndim, dtype=np.int64)
+    for _ in range(nsteps):
+        site = 0
+        for d in range(ndim):
+            index[d] = int(rng.random() * shape[d])
+            site = site * shape[d] + index[d]
+        oldspin = spins[site]
+        newspin = (oldspin + 1 + int(rng.random() * (Q - 1))) % Q
+        dE = 0.0
+        stride = 1
+        for d in range(ndim - 1, -1, -1):
+            base = site - index[d] * stride
+            for neighbor in ((index[d] + 1) % shape[d], (index[d] - 1 + shape[d]) % shape[d]):
+                s = spins[base + neighbor * stride]
+                if s == oldspin:
+                    dE += 1.0
+                if s == newspin:
+                    dE -= 1.0
+            stride *= shape[d]
+        dG = dE / kT
+        if dG >= 0.0:
+            accepted = rng.random() <= np.exp(-dG)
+        else:
+            accepted = True
+        if accepted:
+            spins[site] = newspin
+            denergy_total += dE
+            naccepted += 1
+            if oldspin == 0:
+                dN_zero -= 1
+            if newspin == 0:
+                dN_zero += 1
+    return denergy_total, naccepted, dN_zero
+
+
+try:
+    import numba
+
+    _multistep_kernel_compiled = numba.njit(cache=True)(_multistep_kernel)
+except ImportError:
+    _multistep_kernel_compiled = None
+
+
 class Potts(Model):
-    def __init__(self):
-        ...
+    def __init__(self, multistep: bool | str = True):
+        """
+        Parameters
+        ----------
+        multistep: bool or str
+            True (default): the substeps of a Monte Carlo step are made in one call (see Model.multistep),
+            with compiled code if numba is installed and in Python otherwise.
+            "python": the same without numba. False: single steps through trialstep and newconfig.
+            All choices give the same sequence of configurations for the same seed.
+        """
+        if multistep not in (True, False, "python"):
+            raise ValueError('multistep must be True, False or "python"')
+        if multistep:
+            compiled = multistep is True and _multistep_kernel_compiled is not None
+            self._kernel = _multistep_kernel_compiled if compiled else _multistep_kernel
+            self.multistep = self._multistep
 
     def energy(self, config: Configuration) -> float:
         return config.energy
 
     def trialstep(self, config: Configuration, energy: float) -> tuple[DConfig, float]:
-        index: tuple[int, ...] = tuple(np.random.randint(config.spins.shape))
-        newspin = (config.spins[index] + np.random.randint(1, config.Q)) % config.Q
+        # numpy.random.random only, so that multistep can draw the same numbers
+        index: tuple[int, ...] = tuple(
+            int(np.random.random() * L) for L in config.spins.shape
+        )
+        newspin = (
+            config.spins[index] + 1 + int(np.random.random() * (config.Q - 1))
+        ) % config.Q
         denergy = config.diff_energy(newspin, index)
         return DConfig(newspin, index), denergy
+
+    def _multistep(self, config: Configuration, energy: float, kT: float, nsteps: int, rng):
+        spins = np.ascontiguousarray(config.spins)
+        shape = np.array(spins.shape, dtype=np.int64)
+        denergy, naccepted, dN_zero = self._kernel(
+            spins.reshape(-1), shape, config.Q, float(kT), int(nsteps), rng
+        )
+        config.spins = spins
+        config.energy += denergy
+        config.N_zero += dN_zero
+        return config, energy + denergy, naccepted, 0
 
     def newconfig(self, config: Configuration, dconfig: DConfig) -> Configuration:
         config.flip_spin(dconfig.newspin, dconfig.index)

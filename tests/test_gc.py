@@ -20,6 +20,7 @@
 # ----------
 
 import unittest
+from unittest.mock import patch
 
 import os,sys
 import numpy as np
@@ -567,6 +568,320 @@ class TestGrandCanonical(unittest.TestCase):
             self.try_exchange(proto, 0, [[N]])
             self.try_exchange(proto, 0, [[N-1]])
             self.try_exchange(proto, 0, [[0]])
+
+    #----------------
+    def exchange_stats(self, proto, src, nrepeat):
+        # run _try_exchange nrepeat times on sublattice 0 and
+        # return the list of (stat, info)
+        model = DFTLatticeGas(StabCalculator(),
+                              save_history = False,
+                              enable_grandcanonical = False,
+                              gc_ratio = 0.0,
+                              debug = True)
+        pp = [ [ { 'name': q, 'num': src[i][k] } for k,q in enumerate(p) ] for i,p in enumerate(proto) ]
+        params = DFTConfigParams.from_dict(Params().create_params(pp)['config'])
+        config = defect_config(params)
+        return [ model._try_exchange(config.defect_sublattices[0]) for _ in range(nrepeat) ]
+
+    #----------------
+    def test_exchange_skips_unoccupied_groups(self):
+        # fully occupied sublattice: the vacancy group has zero sites and
+        # must never be chosen, so every trial is a real exchange
+        N = 24
+        for proto, src in [ ([['A','B']], [[N//2, N//2]]),
+                            ([['A','B','C']], [[N//3, N//3, N//3]]),
+                            ([['A','B']], [[N, 0]]) ]:
+            results = self.exchange_stats(proto, src, 200)
+            if proto == [['A','B']] and src == [[N, 0]]:
+                # only one occupied group: nothing to exchange
+                self.assertTrue(all(stat is False for stat, info in results))
+            else:
+                self.assertTrue(all(stat is True for stat, info in results))
+                chosen = set()
+                for stat, info in results:
+                    chosen.add(info['ex1_group'])
+                    chosen.add(info['ex2_group'])
+                self.assertEqual(chosen, set(proto[0]))
+
+    #----------------
+    def test_exchange_uses_vacancy_when_present(self):
+        # with a vacancy the vacancy group is a regular exchange partner
+        N = 24
+        results = self.exchange_stats([['A','B']], [[N//2, N//2 - 1]], 300)
+        self.assertTrue(all(stat is True for stat, info in results))
+        chosen = set()
+        for stat, info in results:
+            chosen.add(info['ex1_group'])
+            chosen.add(info['ex2_group'])
+        self.assertEqual(chosen, {'A', 'B', '@'})
+
+    #----------------
+    def test_trialstep_rotate_only_when_single_group_occupied(self):
+        # a sublattice filled by one orientable group must only try rotations
+        N = 24
+        model = DFTLatticeGas(StabCalculator(),
+                              save_history = False,
+                              enable_grandcanonical = False,
+                              gc_ratio = 0.0,
+                              debug = True)
+        pp = [ [ { 'name': 'A', 'num': N } ] ]
+        p = Params().create_params(pp)
+        # give group A two orientations
+        p['config']['defect_structure'][0]['groups'][0]['coords'] = [[[0,0,0]], [[0,0,0.1]]]
+        params = DFTConfigParams.from_dict(p['config'])
+        config = defect_config(params)
+        model.energy(config)
+        for _ in range(50):
+            dconfig, dE, dW, info = model.trialstep(config, config.energy)
+            self.assertEqual(info['mode'], 'rotate')
+            self.assertEqual(info['result'], 'ok')
+            self.assertEqual(dW, 0.0)
+
+    #----------------
+    def make_canonical_model_config(self, proto, src, orientations={}):
+        # build a canonical model and a config; orientations maps a group
+        # name to the number of orientations it should have
+        model = DFTLatticeGas(StabCalculator(),
+                              save_history = False,
+                              enable_grandcanonical = False,
+                              gc_ratio = 0.0,
+                              debug = True)
+        pp = [ [ { 'name': q, 'num': src[i][k] } for k,q in enumerate(p) ] for i,p in enumerate(proto) ]
+        p = Params().create_params(pp)
+        for ds in p['config']['defect_structure']:
+            for g in ds['groups']:
+                if g['name'] in orientations:
+                    g['coords'] = [ [[0, 0, 0.1 * i]] for i in range(orientations[g['name']]) ]
+        params = DFTConfigParams.from_dict(p['config'])
+        config = defect_config(params)
+        model.energy(config)
+        return model, config
+
+    #----------------
+    def test_rotate_skips_unoccupied_orientable_group(self):
+        # A has orientations but no sites; B and C are not orientable.
+        # Rotation must not be proposed, every trial is an exchange.
+        N = 24
+        model, config = self.make_canonical_model_config(
+            [['A', 'B', 'C']], [[0, N//2, N//2]], orientations={'A': 3})
+        for _ in range(100):
+            dconfig, dE, dW, info = model.trialstep(config, config.energy)
+            self.assertEqual(info['mode'], 'exchange')
+            self.assertEqual(info['result'], 'ok')
+            self.assertEqual(dW, 0.0)
+
+    #----------------
+    def test_trialstep_skips_immobile_sublattice(self):
+        # sublattice 0 is filled by one non-orientable group and cannot move;
+        # sublattice 1 can exchange. Only sublattice 1 must be chosen.
+        # (the template has 24 sites in total, split evenly over sublattices)
+        N = 12
+        model, config = self.make_canonical_model_config(
+            [['A'], ['A', 'B']], [[N], [N//2, N//2]])
+        for _ in range(100):
+            dconfig, dE, dW, info = model.trialstep(config, config.energy)
+            self.assertEqual(info['sublat_id'], 1)
+            self.assertEqual(info['result'], 'ok')
+            self.assertEqual(dW, 0.0)
+
+    #----------------
+    def test_trialstep_raises_when_nothing_can_move(self):
+        # canonical sampling with no movable degree of freedom is an input error
+        N = 24
+        model, config = self.make_canonical_model_config([['A']], [[N]])
+        from abics.exception import InputError
+        with self.assertRaises(InputError):
+            model.trialstep(config, config.energy)
+
+    #----------------
+    def test_canonical_mc_preserves_trial_energy(self):
+        from abics.sampling.mc import CanonicalMonteCarlo
+
+        # Reconstructing 0.1 as 0.9 + (0.1 - 0.9) gives 0.09999999999999998.
+        for grandcanonical in (False, True):
+            with self.subTest(grandcanonical=grandcanonical):
+                model, config = self.make_canonical_model_config(
+                    [["A", "B"]], [[1, 23]]
+                )
+                # Exchange moves keep the chemical potential term constant.
+                model.enable_grandcanonical = grandcanonical
+                config.chemical_potential = [{"species": ["A"], "mu": 0.25}]
+                shift = 0.25 if grandcanonical else 0.0
+                config.internal_energy = 0.9
+                config.energy = 0.9 - shift
+                mc = CanonicalMonteCarlo(model, 1.0, config)
+                mc.energy = config.energy
+                with patch.object(model, "_calc_energy", return_value=0.1) as calc:
+                    mc.MCstep()
+                    calc.assert_called_once()
+                self.assertEqual(mc.naccepted, 1)
+                self.assertEqual(mc.energy, 0.1 - shift)
+                self.assertEqual(mc.energy, config.energy)
+                self.assertEqual(config.internal_energy, 0.1)
+
+    def test_canonical_mc_recovers_from_infinite_energy(self):
+        from abics.sampling.mc import CanonicalMonteCarlo
+
+        model, config = self.make_canonical_model_config([["A", "B"]], [[12, 12]])
+        config.energy = config.internal_energy = np.inf
+        mc = CanonicalMonteCarlo(model, 1.0, config)
+        mc.energy = model.energy(config)
+        with patch.object(model, "_calc_energy", side_effect=[-2.0, -1.0]):
+            mc.MCstep()
+            self.assertEqual(mc.energy, -2.0)
+            self.assertEqual(config.energy, -2.0)
+            # The next move costs +1. Staying on the infinite-energy path
+            # would instead use -1 as dE and accept the move unconditionally.
+            with patch.object(random, "random", return_value=0.5):
+                mc.MCstep()
+        self.assertEqual(mc.naccepted, 1)
+        self.assertEqual(mc.energy, -2.0)
+        self.assertEqual(config.energy, -2.0)
+
+    def test_newconfig_accepts_plain_trial_tuple(self):
+        model, config = self.make_canonical_model_config([["A", "B"]], [[12, 12]])
+        trial = (config.structure, config.structure_norel, config.defect_sublattices,
+                 -0.15, 0.1)
+        model.newconfig(config, trial)
+        self.assertEqual(config.energy, -0.15)
+        self.assertEqual(config.internal_energy, 0.1)
+
+    def test_canonical_mc_keeps_energy_on_rejection(self):
+        from abics.sampling.mc import CanonicalMonteCarlo
+
+        model, config = self.make_canonical_model_config([["A", "B"]], [[12, 12]])
+        mc = CanonicalMonteCarlo(model, 1.0, config)
+        mc.energy = config.energy
+        with patch.object(model, "_calc_energy", return_value=1.0), patch.object(
+            random, "random", return_value=0.5
+        ):
+            mc.MCstep()
+        self.assertEqual(mc.naccepted, 0)
+        self.assertEqual(mc.energy, 0.0)
+        self.assertEqual(mc.energy, config.energy)
+
+    #----------------
+    def test_canonical_mc_counts_failed_trials(self):
+        # a model whose trialstep cannot propose a move (dW = NaN) must be
+        # counted in nfail and never accepted by CanonicalMonteCarlo
+        from abics.sampling.mc import CanonicalMonteCarlo
+
+        class NullModel:
+            def energy(self, config):
+                return 0.0
+            def trialstep(self, config, energy_now):
+                return None, 0.0, float("nan")
+            def newconfig(self, config, dconfig):
+                raise AssertionError("failed trial must not be accepted")
+
+        mc = CanonicalMonteCarlo(NullModel(), 1.0, config=None)
+        mc.energy = 0.0
+        mc.MCstep(10)
+        self.assertEqual(mc.ntrials, 10)
+        self.assertEqual(mc.naccepted, 0)
+        self.assertEqual(mc.nfail, 10)
+        self.assertEqual(mc.energy, 0.0)
+
+    #----------------
+    def test_canonical_mc_accepts_two_value_trialstep(self):
+        # models that return only (dconfig, dE) keep working
+        from abics.sampling.mc import CanonicalMonteCarlo
+
+        class TwoValueModel:
+            def energy(self, config):
+                return 0.0
+            def trialstep(self, config, energy_now):
+                return "new", -1.0
+            def newconfig(self, config, dconfig):
+                return dconfig
+
+        mc = CanonicalMonteCarlo(TwoValueModel(), 1.0, config="old")
+        mc.energy = 0.0
+        mc.MCstep(5)
+        self.assertEqual(mc.ntrials, 5)
+        self.assertEqual(mc.naccepted, 5)
+        self.assertEqual(mc.nfail, 0)
+        self.assertEqual(mc.config, "new")
+        self.assertEqual(mc.energy, -5.0)
+
+    #----------------
+    def test_gc_failed_trial_returns_nan_weight(self):
+        # grandcanonical: removing a species that is absent cannot be proposed
+        model = DFTLatticeGas(StabCalculator(),
+                              save_history = False,
+                              enable_grandcanonical = True,
+                              gc_ratio = 1.0,
+                              debug = True)
+        N = 24
+        pp = [ [ { 'name': 'A', 'num': 0 } ] ]
+        chem_tbl = [ { 'species': ['A'], 'mu': 0.1 } ]
+        move_tbl = [ { 'from': ['A'], 'to': [] } ]
+        p = Params().create_params(pp, chem_tbl, move_tbl)
+        params = DFTConfigParams.from_dict(p['config'])
+        config = defect_config(params)
+        model.energy(config)
+        results = set()
+        for _ in range(50):
+            dconfig, dE, dW, info = model.trialstep(config, config.energy)
+            results.add((info['mode'], info['result'], np.isnan(dW)))
+        # the reversible move picks add or remove; remove must fail with NaN
+        self.assertIn(('remove', 'nochoice', True), results)
+        self.assertIn(('add', 'ok', False), results)
+        self.assertTrue(all(is_nan == (res == 'nochoice') for mode, res, is_nan in results))
+
+    #----------------
+    def test_rxmc_reload_restores_grand_canonical_energy(self):
+        import tempfile
+        from io import StringIO
+        from mpi4py import MPI
+        from abics.applications.latgas_abinitio_interface.default_observer import DefaultObserver
+        from abics.sampling.mc import CanonicalMonteCarlo
+        from abics.sampling.rxmc import TemperatureRX_MPI
+
+        def sampler(initial):
+            return TemperatureRX_MPI(
+                MPI.COMM_SELF, CanonicalMonteCarlo, model, [initial], [1.0]
+            )
+
+        model, config = self.make_canonical_model_config([["A", "B"]], [[1, 23]])
+        model.enable_grandcanonical = True
+        config.chemical_potential = [{"species": ["A"], "mu": 0.25}]
+        config.internal_energy = 0.1
+        config.energy = None
+        rx = sampler(config)
+        rx.mycalc.energy = model.energy(config)
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp.name)
+        os.mkdir("0")
+        os.chdir("0")
+        observer = DefaultObserver(MPI.COMM_SELF)
+        rx.obs_save.append(observer.observe(rx.mycalc, StringIO(), lprint=False))
+        rx.Trank_hist.append(0)
+        rx.kT_hist.append(1.0)
+        rx.save(save_obs=True, subdirs=True)
+        os.chdir("..")
+
+        restored = sampler(None)
+        restored.reload()
+        self.assertEqual(restored.mycalc.energy, -0.15)
+        self.assertEqual(restored.mycalc.energy, restored.mycalc.config.energy)
+        np.testing.assert_array_equal(restored.obs_save0, [[0.1, -0.15]])
+
+    #----------------
+    def test_write_acceptance_ratio(self):
+        import tempfile
+        from abics.sampling.mc import write_acceptance_ratio
+        with tempfile.TemporaryDirectory() as d:
+            fname = os.path.join(d, "acceptance_ratio.dat")
+            write_acceptance_ratio(fname, [100.0, 200.0], [10, 0], [4, 0], [2, 0])
+            rows = [ line.split() for line in open(fname) if not line.startswith("#") ]
+        self.assertEqual(rows[0], ["100.0", "0.4", "10", "4", "2"])
+        self.assertEqual(rows[1][0], "200.0")
+        self.assertEqual(rows[1][1], "nan")
+        self.assertEqual(rows[1][2:], ["0", "0", "0"])
 
     #----------------
     def test_exchange_2species(self):
