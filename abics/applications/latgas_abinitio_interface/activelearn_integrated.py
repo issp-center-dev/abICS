@@ -260,8 +260,11 @@ def run_task_stages(
     nstages = len(alparams.base_input_dir)
     for stage in range(nstages):
         sdir = al.stage_dir(task.input_dir, stage)
+        # Readers and launch arguments can depend on this stage's input
+        # (OpenMX System.Name, for example). Load it even on resume, when
+        # the input directory and completion marker already exist.
+        solver_input.from_directory(alparams.base_input_dir[stage])
         if stage > 0 and not os.path.isdir(sdir):
-            solver_input.from_directory(alparams.base_input_dir[stage])
             al.write_next_stage_input(solver_input, structure, task.input_dir, stage)
         parsed = try_parse(solver_output, sdir) if stage_done(sdir) else None
         if parsed is None and stage_done(sdir):

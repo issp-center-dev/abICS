@@ -202,8 +202,53 @@ class TestRunTaskStages(unittest.TestCase):
         self.assertEqual(status, "ok")
         self.assertEqual(energy, -2.0)
         self.assertEqual(stages, ["baseinput0", "baseinput1"])
-        self.assertEqual(solver.input.base_dirs, ["./base"])  # the second stage's base input was read
+        self.assertEqual(solver.input.base_dirs, ["./base", "./base"])  # both stages were loaded
         self.assertEqual(attempts, 2)
+
+
+    def test_openmx_named_stages_and_resume(self):
+        from pathlib import Path
+        from abics.applications.latgas_abinitio_interface.openmx import OpenMXSolver
+        from tests.test_activelearn_stage_names import make_templates, copy_outputs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            params = alparams(2)
+            params.base_input_dir = make_templates(root)
+            inp = root / "AL1" / "0" / "input0"
+            s0, s1 = inp / "baseinput0", inp / "baseinput1"
+            s0.mkdir(parents=True)
+            solver = OpenMXSolver("")
+            calls = []
+
+            def launch(run_dir, attempt):
+                stage = Path(run_dir)
+                name = "Al" if stage == s0 else "Second"
+                self.assertEqual(solver.input.base_openmx_input["System.Name"], [name])
+                calls.append(stage.name)
+                copy_outputs(stage, name)
+                return "ok"
+
+            task = ai.ReferenceTask(0, 0, str(inp))
+            status, energy, _, attempts = ai.run_task_stages(task, solver, params, 0, launch)
+            self.assertEqual((status, attempts), ("ok", 2))
+            self.assertEqual(calls, ["baseinput0", "baseinput1"])
+            self.assertTrue((s1 / "Second.dat").exists())
+            self.assertFalse((s1 / "Al.dat").exists())
+
+            # Both directories already exist and both markers are valid.
+            # A fresh worker must parse the correct name without relaunching.
+            solver = OpenMXSolver("")
+            calls.clear()
+            status, resumed_energy, _, attempts = ai.run_task_stages(task, solver, params, 0, launch)
+            self.assertEqual((status, resumed_energy, attempts, calls), ("ok", energy, 0, []))
+
+            # Interrupted second stage: existing input but no marker.
+            (s1 / ai.DONE_MARKER).unlink()
+            solver = OpenMXSolver("")
+            status, resumed_energy, _, attempts = ai.run_task_stages(task, solver, params, 0, launch)
+            self.assertEqual((status, resumed_energy, attempts, calls),
+                             ("ok", energy, 1, ["baseinput1"]))
 
 
 class TestFinishTask(unittest.TestCase):
