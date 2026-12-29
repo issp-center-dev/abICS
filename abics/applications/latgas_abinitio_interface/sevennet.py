@@ -74,7 +74,13 @@ class SevennetSolver(SolverBase):
 
         if self.input.relax:
             opt = BFGS(atoms)
-            opt.run(fmax=self.input.fmax)
+            if not opt.run(fmax=self.input.fmax):
+                raise RuntimeError(f"{self.name()} relaxation did not converge")
+            # The energy below belongs to the optimized ASE atoms, not the
+            # unrelaxed input Structure. BFGS here changes positions, not cell.
+            st = st.copy()
+            for i, displacement in enumerate(atoms.get_positions() - st.cart_coords):
+                st.translate_sites(i, displacement, frac_coords=False, to_unit_cell=False)
 
         # Get predicted energy
         ene = atoms.get_total_energy()

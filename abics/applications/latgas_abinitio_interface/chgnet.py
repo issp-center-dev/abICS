@@ -67,6 +67,7 @@ class CHGNetSolver(SolverBase):
             result = self.input.calculator.relax(atoms=st, fmax=self.input.fmax)
             # Get predicted energy
             ene = result["trajectory"].energies[-1]
+            st = result["final_structure"]
         else:
             comp = st.composition.as_dict()
             num_atoms = sum([comp[key] for key in comp.keys()])
