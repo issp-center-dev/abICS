@@ -384,6 +384,15 @@ def postproc_dft_latgas(params_root: MutableMapping):
             "kT_hist.npy and obs_save.npy must have matching, nonempty sample "
             "histories on all ranks, with two energy columns in obs_save.npy."
         )
+    if sampler_type == "RXMC":
+        Trank_hist = _read_saved_file(comm, os.path.join(rankdir, "Trank_hist.npy"), np.load)
+        valid = (
+            Trank_hist.shape == (nsamples,)
+            and np.issubdtype(Trank_hist.dtype, np.integer)
+            and np.all((0 <= Trank_hist) & (Trank_hist < len(kTs)))
+        )
+        if not all(comm.allgather(valid)):
+            raise InputError("Trank_hist.npy must contain one valid integer temperature index per sample.")
     nobs = len(observer.names)
     obs_save = np.zeros((nsamples, 2 + nobs))
     obs_save[:, :2] = saved[:, :2]
@@ -397,9 +406,6 @@ def postproc_dft_latgas(params_root: MutableMapping):
     obsnames = ["energy_internal", "energy"]
     obsnames.extend(observer.names)
     if sampler_type == "RXMC":
-        Trank_hist = _read_saved_file(comm, os.path.join(rankdir, "Trank_hist.npy"), np.load)
-        if not all(comm.allgather(Trank_hist.shape == (nsamples,))):
-            raise InputError("Trank_hist.npy must contain one temperature index per sample.")
         throw_out = rxparams.throw_out
         rxmc.postproc(
             obs_save=obs_save,

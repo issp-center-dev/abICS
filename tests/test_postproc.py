@@ -106,3 +106,11 @@ class TestPostproc(unittest.TestCase):
         np.save("0/kT_hist.npy", [0.1])
         with self.assertRaisesRegex(InputError, "kT_hist.*obs_save"):
             postproc_dft_latgas(self.params)
+
+
+    def test_invalid_temperature_indices(self):
+        for indices in ([-1, 0], [0, 1], [0.0, 0.0], [0]):
+            with self.subTest(indices=indices):
+                np.save("0/Trank_hist.npy", indices)
+                with self.assertRaisesRegex(InputError, "Trank_hist"):
+                    postproc_dft_latgas(self.params)
