@@ -127,6 +127,9 @@ OpenMX
 - ``run_scheme`` には ``mpi_spawn_wrapper`` を指定してください。abICS は ``MPI_Comm_spawn`` で OpenMX を起動します。
 
   - Intel MPI を利用する場合は、環境変数 ``I_MPI_SPAWN=on`` を設定してください。設定しないと ``MPI_Comm_spawn`` が失敗します。
+  - 起動後の終了ステータス待機時間を制限する場合は、環境変数 ``ABICS_MPI_SPAWN_TIMEOUT`` に
+    ソルバーに応じた正の秒数を指定してください。未設定の場合は待機時間を制限せず、
+    バッチジョブの実行時間制限が適用されます。
 
 
 

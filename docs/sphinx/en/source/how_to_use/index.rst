@@ -121,6 +121,9 @@ OpenMX
 - Set ``run_scheme`` to ``mpi_spawn_wrapper``. abICS starts OpenMX with ``MPI_Comm_spawn``.
 
   - With Intel MPI, set the environment variable ``I_MPI_SPAWN=on``; otherwise ``MPI_Comm_spawn`` fails.
+  - To bound the wait for completion status after spawning, set ``ABICS_MPI_SPAWN_TIMEOUT``
+    to a positive number of seconds (choose a value suitable for the solver).
+    If unset, the wait is unbounded and the batch job walltime still applies.
 
 
 Preparing a reference file for training and evaluating the machine learning model
