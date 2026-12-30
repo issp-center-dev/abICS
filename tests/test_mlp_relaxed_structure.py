@@ -384,6 +384,18 @@ class TestRelaxedStructure(unittest.TestCase):
 
 
 class TestRelaxationParams(unittest.TestCase):
+    def test_relaxation_flags_require_booleans(self):
+        for solver in ("sevennet", "mace", "chgnet"):
+            for key in ("relax", "relax_cell"):
+                for value in ('"false"', '"true"', "0", "1"):
+                    with self.subTest(solver=solver, key=key, value=value):
+                        source = f'[sampling.solver]\ntype = "{solver}"\n{key} = {value}\n'
+                        with self.assertRaisesRegex(ValueError, f"{key} must be true or false"):
+                            DFTParams.from_toml(io.StringIO(source))
+            with self.subTest(solver=solver, relax=False):
+                with self.assertRaisesRegex(ValueError, "relax_cell must be true or false"):
+                    DFTParams.from_dict({"type": solver, "relax": False, "relax_cell": "false"})
+
     def test_relaxation_stages_from_toml(self):
         params = DFTParams.from_toml(io.StringIO("""
             [sampling.solver]
@@ -438,7 +450,10 @@ class TestRelaxationParams(unittest.TestCase):
                 DFTParams.from_dict({"type": "sevennet", **options})
 
     def test_unrelated_solver_ignores_relaxation_controls(self):
-        DFTParams.from_dict({"type": "vasp", "optimizer": "custom", "max_steps": 0})
+        DFTParams.from_dict({
+            "type": "vasp", "optimizer": "custom", "max_steps": 0,
+            "relax": "false", "relax_cell": 1,
+        })
 
 
 if __name__ == "__main__":

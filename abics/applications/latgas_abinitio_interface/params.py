@@ -142,8 +142,9 @@ class DFTParams:
 
     def _read_model_settings(self, d):
         sevennet = self.solver.lower() == "sevennet"
-        if not isinstance(self.use_pretrained, bool):
-            raise ValueError("use_pretrained must be true or false")
+        for key in ("use_pretrained", "relax", "relax_cell"):
+            if not isinstance(getattr(self, key), bool):
+                raise ValueError(f"{key} must be true or false")
         for key in ("pretrained", "checkpoint", "modal"):
             if key in d and (not isinstance(d[key], str) or not d[key].strip()):
                 raise ValueError(f"{key} must be a nonempty string")
