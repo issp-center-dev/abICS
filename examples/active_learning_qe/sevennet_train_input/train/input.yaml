@@ -37,8 +37,7 @@ train:  # Customizable
     scheduler_param:
         gamma: 0.99
 
-    force_loss_weight: 0.1
-    stress_loss_weight: 1e-06
+    force_loss_weight: 0.0
 
     per_epoch: 1  # Generate checkpoints every this epoch
 
@@ -59,11 +58,12 @@ data:  # Customizable
     batch_size: 4
     data_divide_ratio: 0.1
 
-    # SevenNet automatically matches data format from its filename.
-    # For those not `structure_list` or `.pt` files, assumes it is ASE readable
-    # In this case, below arguments are directly passed to `ase.io.read`
+    # Used when training from scratch.
+    # A fixed scale may help when the energy variation per atom is small.
+    scale: 0.1
     data_format_args:
-        index: ':'                                # see `https://wiki.fysik.dtu.dk/ase/ase/io/io.html` for more valid arguments
+        allow_unlabeled: true  # Only the energy is available
+        index: ':'
 
     # validset is needed if you want '_best.pth' during training. If not, both validset and testset is optional.
     load_trainset_path: ['./structure.xyz']  # Example of using ase as data_format, support multiple files and expansion(*)

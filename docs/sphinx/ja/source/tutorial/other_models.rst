@@ -365,9 +365,9 @@ GPU を利用する場合は ``device = 'cuda'`` を指定してください。
 モデルの学習から実行する場合は、 ``[train]`` セクションを適切に設定の上で、
 ``[sampling.solver]`` セクションに、
 ``use_pretrained = false`` を追加する必要があります。
-下の例では ``relax = false`` として、構造最適化を行わずにサンプリングしています。
-学習データがエネルギーのみで原子に働く力を含まない場合、学習したモデルの力は信頼できず、
-``relax = true`` (デフォルト) では構造最適化が収束しないことがあります。
+abICS では、格子上の各原子配置から構造緩和後のエネルギーを予測するように SevenNet を学習させます。
+学習に使うのはエネルギーのみなので、サンプリング時には ``relax = false`` を指定し、
+構造緩和を行わずに各配置のエネルギーを評価します。
 
 .. code-block:: toml
 
@@ -385,9 +385,20 @@ GPU を利用する場合は ``device = 'cuda'`` を指定してください。
    vac_map = []
    restart = false
 
-また、SevenNetのインプットファイル ``input.yaml`` を ``sevennet_train_input/train`` ディレクトリに作成します。
-ここではコマンドsevennのインプットファイルを作成しています。
-各パラメータの詳しい説明はSevenNetのドキュメントを参照してください。
+以下の例に従って ``sevennet_train_input/train/input.yaml`` を作成します。
+この例は SevenNet 0.13.0 で動作を確認しています。原子に働く力のデータがなくても
+読み込めるように ``allow_unlabeled: true`` を指定し、``force_loss_weight: 0.0`` と
+``is_train_stress: false`` で力と応力の学習を無効にします。
+
+学習済みモデルをファインチューニングする場合、SevenNet はチェックポイントに保存された
+正規化パラメータを使います。
+
+一から学習する場合は、``train`` 内の ``continue`` セクションを削除します。
+格子上のモデルでは、特に組成が一定の場合、原子配置による原子あたりのエネルギーの差が
+非常に小さいことがあります。このような場合に ``scale: per_atom_energy_std`` を指定すると、
+どの配置に対しても予測エネルギーがほぼ同じになることがあります。
+``scale: 0.1`` のように固定値を指定すると、学習が改善する場合があります。
+適切な値は対象とする系によって異なります。
 
 .. code-block:: yaml
 
@@ -430,8 +441,7 @@ GPU を利用する場合は ``device = 'cuda'`` を指定してください。
        scheduler_param:
            gamma: 0.99
 
-       force_loss_weight: 0.1
-       stress_loss_weight: 1e-06
+       force_loss_weight: 0.0
 
        per_epoch: 1  # Generate checkpoints every this epoch
 
@@ -452,11 +462,10 @@ GPU を利用する場合は ``device = 'cuda'`` を指定してください。
        batch_size: 4
        data_divide_ratio: 0.1
 
-       # SevenNet automatically matches data format from its filename.
-       # For those not `structure_list` or `.pt` files, assumes it is ASE readable
-       # In this case, below arguments are directly passed to `ase.io.read`
+       scale: 0.1
        data_format_args:
-           index: ':'                                # see `https://wiki.fysik.dtu.dk/ase/ase/io/io.html` for more valid arguments
+           allow_unlabeled: true
+           index: ':'
 
        # validset is needed if you want '_best.pth' during training. If not, both validset and testset is optional.
        load_trainset_path: ['./structure.xyz']  # Example of using ase as data_format, support multiple files and expansion(*)

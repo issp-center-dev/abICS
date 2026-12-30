@@ -366,9 +366,9 @@ Training a model before sampling
 
 To train a model before sampling, set up the ``[train]`` section and add
 ``use_pretrained = false`` to the ``[sampling.solver]`` section.
-The example below sets ``relax = false``, which skips the structure relaxation during sampling.
-When the training data contain energies but no forces, the forces of the trained model are not reliable,
-and with ``relax = true`` (the default) the relaxation may not converge.
+abICS trains SevenNet to predict the relaxed energy of each fixed lattice
+configuration. The training data contain only energies, so set
+``relax = false`` to evaluate each configuration directly during sampling.
 
 .. code-block:: toml
 
@@ -386,9 +386,20 @@ and with ``relax = true`` (the default) the relaxation may not converge.
    vac_map = []
    restart = false
 
-Also, create the SevenNet input file ``input.yaml`` in the ``sevennet_train_input/train`` directory.
-This is the input file for the ``sevenn`` command;
-see the SevenNet documentation for details of each parameter.
+Create ``sevennet_train_input/train/input.yaml`` as shown below.
+This example was tested with SevenNet 0.13.0. Set ``allow_unlabeled: true``
+to read structures without force data. Set ``force_loss_weight: 0.0`` and
+``is_train_stress: false`` to train on energies alone.
+
+When fine-tuning a pretrained model, SevenNet uses the normalization
+parameters stored in the checkpoint.
+
+To train from scratch, remove the ``continue`` section under ``train``.
+For on-lattice models, the energy per atom can vary very little between
+configurations, especially at fixed composition. In that case, using
+``scale: per_atom_energy_std`` can lead to nearly constant energy predictions.
+A fixed scale such as ``scale: 0.1`` may improve training. The appropriate
+value depends on the system.
 
 .. code-block:: yaml
 
@@ -431,8 +442,7 @@ see the SevenNet documentation for details of each parameter.
        scheduler_param:
            gamma: 0.99
 
-       force_loss_weight: 0.1
-       stress_loss_weight: 1e-06
+       force_loss_weight: 0.0
 
        per_epoch: 1  # Generate checkpoints every this epoch
 
@@ -453,11 +463,10 @@ see the SevenNet documentation for details of each parameter.
        batch_size: 4
        data_divide_ratio: 0.1
 
-       # SevenNet automatically matches data format from its filename.
-       # For those not `structure_list` or `.pt` files, assumes it is ASE readable
-       # In this case, below arguments are directly passed to `ase.io.read`
+       scale: 0.1
        data_format_args:
-           index: ':'                                # see `https://wiki.fysik.dtu.dk/ase/ase/io/io.html` for more valid arguments
+           allow_unlabeled: true
+           index: ':'
 
        # validset is needed if you want '_best.pth' during training. If not, both validset and testset is optional.
        load_trainset_path: ['./structure.xyz']  # Example of using ase as data_format, support multiple files and expansion(*)
