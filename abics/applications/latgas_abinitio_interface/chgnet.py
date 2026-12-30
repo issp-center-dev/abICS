@@ -82,9 +82,9 @@ class CHGNetSolver(SolverBase):
             ene = atoms.get_potential_energy()
             st.add_site_property("magmom", atoms.get_magnetic_moments().tolist())
         else:
-            comp = st.composition.as_dict()
-            num_atoms = sum([comp[key] for key in comp.keys()])
-            ene = self.input.calculator.predict_structure(st)["e"]*num_atoms
+            model = self.input.calculator
+            factor = len(st) if model.is_intensive else 1
+            ene = float(model.predict_structure(st, task="e")["e"] * factor)
 
         self.output.st = st
         self.output.ene = ene

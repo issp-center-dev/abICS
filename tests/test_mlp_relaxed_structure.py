@@ -237,6 +237,18 @@ class TestRelaxedStructure(unittest.TestCase):
                 self.assertEqual(solver.output.st, self.initial)
                 self.assertTrue(np.isfinite(solver.output.ene))
 
+    def test_chgnet_static_total_energy(self):
+        solver = next(s for name, s in solvers(relax=False) if name == "chgnet")
+        solver.input.update_info_by_structure(self.initial)
+        model = solver.input.calculator
+        for intensive, prediction in ((True, -2.0), (False, -6.0)):
+            with self.subTest(is_intensive=intensive):
+                model.is_intensive = intensive
+                model.predict_structure.return_value = {"e": np.array(prediction)}
+                solver.calculate_energy(None, ".")
+                self.assertEqual(solver.output.ene, -6.0)
+                model.predict_structure.assert_called_with(solver.input.st, task="e")
+
     def test_default_convergence_settings(self):
         for name, solver in solvers():
             with self.subTest(name=name), patch("ase.optimize.BFGS") as optimizer:
