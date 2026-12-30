@@ -163,6 +163,15 @@ class TestCHGNetTrainer(unittest.TestCase):
                     self.generate().train()
                 del self.config["model_params"][key]
 
+    def test_empty_validation_set_is_rejected(self):
+        # CHGNet rounds 5% of the ten structures down to zero.
+        self.config.update(train_ratio=0.9, val_ratio=0.05)
+        trainer = self.generate()
+        with self.assertRaisesRegex(ValueError, "Empty CHGNet validation set.*val_ratio"):
+            trainer.train()
+        self.assertFalse(trainer.is_trained)
+        self.assertFalse(Path("train/chgnet_out").exists())
+
     def test_one_epoch(self):
         import torch
         from chgnet.model.model import CHGNet

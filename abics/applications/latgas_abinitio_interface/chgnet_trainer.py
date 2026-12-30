@@ -213,6 +213,11 @@ class CHGNetTrainer(TrainerBase):
             train_ratio=self.chgnet_params["train_ratio"],
             val_ratio=self.chgnet_params["val_ratio"],
         )
+        if len(val_loader) == 0:
+            raise ValueError(
+                "Empty CHGNet validation set. Increase val_ratio "
+                "or provide more training structures."
+            )
         if self.chgnet_params["fit_atomref"]:
             _fit_atomref(
                 chgnet, train_loader, finetuning=self.chgnet_params["finetuning"]
