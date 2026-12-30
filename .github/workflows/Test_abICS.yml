@@ -72,7 +72,9 @@ jobs:
       run: |
         case "${{ matrix.testname }}" in
         Unit ) python -m unittest ;;
-        Sampling ) cd tests/integration/mock
+        Sampling ) timeout 90s mpiexec -np 2 --oversubscribe python -m mpi4py \
+                     tests/integration/check_makedirs_on_all_nodes.py
+                   cd tests/integration/mock
                    sh ./run.sh
                    cd ../potts
                    sh ./run.sh

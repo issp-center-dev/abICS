@@ -59,7 +59,7 @@ from abics.applications.latgas_abinitio_interface.base_solver import (
 from abics.applications.latgas_abinitio_interface.params import DFTParams
 from abics.applications.latgas_abinitio_interface.util import backup_solver_inputs
 
-from abics.util import exists_on_all_nodes
+from abics.util import exists_on_all_nodes, makedirs_on_all_nodes
 
 import logging
 
@@ -301,13 +301,12 @@ def main_dft_latgas(params_root: MutableMapping):
 
     ALrun = exists_on_all_nodes(commAll, "ALloop.progress")
 
-    # For pretrained MLIP solvers no base input files are supplied, so create
-    # the (empty) base_input_dir that write_input() will copy from.
-    if dftparams.use_pretrained and dftparams.solver in ("sevennet", "mace", "chgnet"):
-        if comm.Get_rank() == 0:
-            for dir in dftparams.base_input_dir:
-                if not os.path.exists(dir):
-                    os.makedirs(dir, exist_ok=True)
+    # Even pretrained solvers copy the base input directory into each working directory.
+    if dftparams.use_pretrained and dftparams.solver.lower() in (
+        "sevennet", "mace", "chgnet"
+    ):
+        for directory in dftparams.base_input_dir:
+            makedirs_on_all_nodes(commAll, directory, exist_ok=True)
 
     # Active learning mode
     if ALrun:
