@@ -411,7 +411,9 @@ By default, abICS optimizes the atomic positions with the cell held fixed before
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
 By default, BFGS has up to 500 steps (``max_steps``) to reach a force threshold of
 0.02 eV/Å (``fmax``). Use ``optimizer`` and ``optimizer_options`` to change the algorithm
-and its settings, or set ``relax = false`` to skip relaxation.
+and its settings. To evaluate the energy at the supplied coordinates, set
+``relax = false`` and keep ``perturb = 0.0`` as shown above. Omitting
+``perturb`` adds a random displacement of 0.1 Å to each movable atom.
 To run FIRE followed by BFGS, see the ``relaxation_stages`` example in :doc:`../inputfiles/parameter_solver`.
 To run on a GPU, set ``device = 'cuda'``.
 
@@ -424,7 +426,8 @@ To train a model before sampling, set up the ``[train]`` section and add
 ``use_pretrained = false`` to the ``[sampling.solver]`` section.
 abICS trains SevenNet to predict the relaxed energy of each fixed lattice
 configuration. The training data contain only energies, so set
-``relax = false`` to evaluate each configuration directly during sampling.
+``relax = false`` to skip optimization. Set ``perturb = 0.0`` to keep
+the atoms on their lattice sites during sampling.
 
 .. code-block:: toml
 
@@ -591,7 +594,9 @@ By default, abICS optimizes the atomic positions with the cell held fixed before
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
 By default, BFGS has up to 500 steps (``max_steps``) to reach a force threshold of
 0.02 eV/Å (``fmax``). Use ``optimizer`` and ``optimizer_options`` to change the algorithm
-and its settings, or set ``relax = false`` to skip relaxation.
+and its settings. To evaluate the energy at the supplied coordinates, set
+``relax = false`` and keep ``perturb = 0.0`` as shown above. Omitting
+``perturb`` adds a random displacement of 0.1 Å to each movable atom.
 To run FIRE followed by BFGS, see the ``relaxation_stages`` example in :doc:`../inputfiles/parameter_solver`.
 To run on a GPU, set ``device = 'cuda'``.
 
@@ -602,7 +607,8 @@ Training a model before sampling
 
 To train a model before sampling, set up the ``[train]`` section and add
 ``use_pretrained = false`` to the ``[sampling.solver]`` section.
-The example below sets ``relax = false``, which skips the structure relaxation during sampling.
+The example sets ``perturb = 0.0`` to keep atoms on their lattice sites
+and ``relax = false`` to skip optimization during sampling.
 When the training data contain energies but no forces, the forces of the trained model are not reliable,
 and with ``relax = true`` (the default) the relaxation may not converge.
 
@@ -704,7 +710,9 @@ By default, abICS optimizes the atomic positions with the cell held fixed before
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
 By default, BFGS has up to 500 steps (``max_steps``) to reach a force threshold of
 0.02 eV/Å (``fmax``). Use ``optimizer`` and ``optimizer_options`` to change the algorithm
-and its settings, or set ``relax = false`` to skip relaxation.
+and its settings. To evaluate the energy at the supplied coordinates, set
+``relax = false`` and keep ``perturb = 0.0`` as shown above. Omitting
+``perturb`` adds a random displacement of 0.1 Å to each movable atom.
 To run FIRE followed by BFGS, see the ``relaxation_stages`` example in :doc:`../inputfiles/parameter_solver`.
 To run on a GPU, set ``device = 'cuda'``.
 
@@ -715,7 +723,8 @@ Training a model before sampling
 
 To train a model before sampling, set up the ``[train]`` section and add
 ``use_pretrained = false`` to the ``[sampling.solver]`` section.
-The example below sets ``relax = false``, which skips the structure relaxation during sampling.
+The example sets ``perturb = 0.0`` to keep atoms on their lattice sites
+and ``relax = false`` to skip optimization during sampling.
 When the training data contain energies but no forces, the forces of the trained model are not reliable,
 and with ``relax = true`` (the default) the relaxation may not converge.
 

@@ -73,11 +73,18 @@ Keywords
 
 -  ``perturb``
 
-   **Format :** float
+   **Format :** float or ``false``
 
    **Description :**
-   If a structure with good symmetry is input, structure optimization tends to stop at the saddle point. In order to avoid this, an initial structure is formed by randomly displacing each atom in proportion to this parameter. It can also be set to 0.0 or false. Default value = 0.0.
+   Before calling the solver, abICS displaces each movable atom in a random
+   direction by the specified distance in Å (default ``0.1``). Fixed Cartesian
+   components stay unchanged. This can help a relaxation escape a
+   high-symmetry saddle point. Set ``perturb = 0.0`` or ``perturb = false``
+   to disable the displacement.
 
+   For SevenNet, MACE and CHGNet, ``relax = false`` skips optimization but
+   leaves this initial displacement enabled by default. Repeated evaluations
+   of the same configuration can then give different energies.
 
 -  ``ignore_species``
 
@@ -151,6 +158,7 @@ Keywords
    specify which Cartesian components can move. For example, with a fixed cell,
    ``[true, false, true]`` allows motion along x and z while keeping y fixed.
    Set ``relax = false`` to skip both atomic and cell relaxation.
+   To evaluate the energy at the input coordinates, also set ``perturb = 0.0``.
 
 -  ``relax_cell`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
 

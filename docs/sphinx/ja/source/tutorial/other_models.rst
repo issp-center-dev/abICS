@@ -407,7 +407,9 @@ SevenNet の保存先はパッケージ内または ``~/.cache/sevennet`` です
 セルの形状と体積も最適化するには、``[sampling.solver]`` に ``relax_cell = true`` を追加してください。
 デフォルトでは BFGS 法を使い、力のしきい値 (``fmax``) を 0.02 eV/Å、ステップ数の上限 (``max_steps``) を 500 とします。
 最適化手法とその設定は ``optimizer`` と ``optimizer_options`` で変更できます。
-構造最適化を省くには ``relax = false`` を指定します。
+入力座標のままエネルギーを評価するには、``relax = false`` を指定し、
+上の例の ``perturb = 0.0`` を残してください。``perturb`` を省略すると、
+固定されていない各原子に 0.1 Å のランダムな変位が加わります。
 FIRE 法の後に BFGS 法を実行する例は :doc:`../inputfiles/parameter_solver` の ``relaxation_stages`` を参照してください。
 GPU を利用する場合は ``device = 'cuda'`` を指定してください。
 
@@ -420,8 +422,8 @@ GPU を利用する場合は ``device = 'cuda'`` を指定してください。
 ``[sampling.solver]`` セクションに、
 ``use_pretrained = false`` を追加する必要があります。
 abICS では、格子上の各原子配置から構造緩和後のエネルギーを予測するように SevenNet を学習させます。
-学習に使うのはエネルギーのみなので、サンプリング時には ``relax = false`` を指定し、
-構造緩和を行わずに各配置のエネルギーを評価します。
+学習に使うのはエネルギーのみなので、サンプリング時には ``relax = false`` を指定して
+構造最適化を省きます。原子を格子点からずらさないよう、``perturb = 0.0`` も指定します。
 
 .. code-block:: toml
 
@@ -588,7 +590,9 @@ mace-torch 0.3.17 のデフォルトは ``"medium-mpa-0"`` です。小さいモ
 セルの形状と体積も最適化するには、``[sampling.solver]`` に ``relax_cell = true`` を追加してください。
 デフォルトでは BFGS 法を使い、力のしきい値 (``fmax``) を 0.02 eV/Å、ステップ数の上限 (``max_steps``) を 500 とします。
 最適化手法とその設定は ``optimizer`` と ``optimizer_options`` で変更できます。
-構造最適化を省くには ``relax = false`` を指定します。
+入力座標のままエネルギーを評価するには、``relax = false`` を指定し、
+上の例の ``perturb = 0.0`` を残してください。``perturb`` を省略すると、
+固定されていない各原子に 0.1 Å のランダムな変位が加わります。
 FIRE 法の後に BFGS 法を実行する例は :doc:`../inputfiles/parameter_solver` の ``relaxation_stages`` を参照してください。
 
 サンプリングの方法については、aenetと同様です。
@@ -599,7 +603,8 @@ FIRE 法の後に BFGS 法を実行する例は :doc:`../inputfiles/parameter_so
 モデルの学習から実行する場合は、 ``[train]`` セクションを適切に設定の上で、
 ``[sampling.solver]`` セクションに、
 ``use_pretrained = false`` を追加する必要があります。
-下の例では ``relax = false`` として、構造最適化を行わずにサンプリングしています。
+下の例では、サンプリング時に原子を格子点からずらさないよう ``perturb = 0.0`` とし、
+``relax = false`` で構造最適化を省いています。
 学習データがエネルギーのみで原子に働く力を含まない場合、学習したモデルの力は信頼できず、
 ``relax = true`` (デフォルト) では構造最適化が収束しないことがあります。
 
@@ -699,7 +704,9 @@ r²SCAN のデータで追加学習したモデルを選ぶには、``[sampling.
 セルの形状と体積も最適化するには、``[sampling.solver]`` に ``relax_cell = true`` を追加してください。
 デフォルトでは BFGS 法を使い、力のしきい値 (``fmax``) を 0.02 eV/Å、ステップ数の上限 (``max_steps``) を 500 とします。
 最適化手法とその設定は ``optimizer`` と ``optimizer_options`` で変更できます。
-構造最適化を省くには ``relax = false`` を指定します。
+入力座標のままエネルギーを評価するには、``relax = false`` を指定し、
+上の例の ``perturb = 0.0`` を残してください。``perturb`` を省略すると、
+固定されていない各原子に 0.1 Å のランダムな変位が加わります。
 FIRE 法の後に BFGS 法を実行する例は :doc:`../inputfiles/parameter_solver` の ``relaxation_stages`` を参照してください。
 
 サンプリングの方法については、aenetと同様です。
@@ -710,7 +717,8 @@ FIRE 法の後に BFGS 法を実行する例は :doc:`../inputfiles/parameter_so
 モデルの学習から実行する場合は、 ``[train]`` セクションを適切に設定の上で、
 ``[sampling.solver]`` セクションに、
 ``use_pretrained = false`` を追加する必要があります。
-下の例では ``relax = false`` として、構造最適化を行わずにサンプリングしています。
+下の例では、サンプリング時に原子を格子点からずらさないよう ``perturb = 0.0`` とし、
+``relax = false`` で構造最適化を省いています。
 学習データがエネルギーのみで原子に働く力を含まない場合、学習したモデルの力は信頼できず、
 ``relax = true`` (デフォルト) では構造最適化が収束しないことがあります。
 
