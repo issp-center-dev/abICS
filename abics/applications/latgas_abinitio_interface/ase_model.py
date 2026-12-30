@@ -210,7 +210,7 @@ class ASEModelSolver(SolverBase):
         return ("function",)
 
     @classmethod
-    def create(cls, params: ALParams | DFTParams):
+    def create(cls, params: ALParams | DFTParams, **model_options):
         return cls(
             params.ignore_species, params.use_pretrained, params.relax,
             params.fmax, params.device,
@@ -218,4 +218,5 @@ class ASEModelSolver(SolverBase):
             optimizer=params.optimizer, optimizer_options=params.optimizer_options,
             relaxation_stages=params.relaxation_stages,
             pretrained=params.pretrained, checkpoint=params.checkpoint,
+            **model_options,
         )

@@ -21,54 +21,17 @@
 Energy evaluation and structural relaxation with CHGNet.
 """
 
-from __future__ import annotations
-
 import os.path
-from collections import namedtuple
-from pymatgen.core import Structure
-from pymatgen.io.ase import AseAtomsAdaptor
-from chgnet.model.model import CHGNet
-from chgnet.model import CHGNetCalculator
 
-from .base_solver import SolverBase, register_solver
-from .params import ALParams, DFTParams
+from chgnet.model import CHGNetCalculator
+from chgnet.model.model import CHGNet
+from pymatgen.io.ase import AseAtomsAdaptor
+
+from .ase_model import ASEModelSolver
 from .util import relax_ase_atoms
 
-class CHGNetSolver(SolverBase):
-    """
-    Evaluate a structure with a pretrained or locally trained CHGNet model.
 
-    Attributes
-    ----------
-    path_to_solver : callable
-        Python function used to evaluate the energy.
-    input : CHGNetSolver.Input
-        Model, structure and relaxation settings.
-    output : CHGNetSolver.Output
-        Energy and corresponding structure.
-    """
-
-    def __init__(
-        self, ignore_species, use_pretrained, relax, fmax, device,
-        relax_cell=False, max_steps=500, optimizer="BFGS", optimizer_options=None,
-        pretrained=None, checkpoint=None, relaxation_stages=None,
-    ):
-        """
-        Initialize the solver.
-
-        """
-
-        super(CHGNetSolver, self).__init__("")
-        self.path_to_solver = self.calculate_energy
-        self.input = CHGNetSolver.Input(
-            ignore_species, use_pretrained, relax, fmax, device,
-            relax_cell=relax_cell, max_steps=max_steps,
-            optimizer=optimizer, optimizer_options=optimizer_options,
-            relaxation_stages=relaxation_stages,
-            pretrained=pretrained, checkpoint=checkpoint,
-        )
-        self.output = CHGNetSolver.Output()
-
+class CHGNetSolver(ASEModelSolver):
     def name(self):
         return "chgnet"
 
@@ -89,45 +52,9 @@ class CHGNetSolver(SolverBase):
         self.output.st = st
         self.output.ene = ene
 
-    class Input(object):
-        """
-        Prepare the CHGNet model and input structure.
-
-        Attributes
-        ----------
-        st : pymatgen.Structure
-            Structure after removing any excluded species.
-        """
-
-        st: Structure
-
-        def __init__(
-            self,
-            ignore_species=None,
-            use_pretrained=True,
-            relax=True,
-            fmax=0.02,
-            device="cpu",
-            relax_cell=False,
-            max_steps=500,
-            optimizer="BFGS",
-            optimizer_options=None,
-            pretrained=None,
-            checkpoint=None,
-            relaxation_stages=None,
-        ):
-            self.ignore_species = ignore_species
-            self.use_pretrained = use_pretrained
-            self.relax = relax
-            self.relax_cell = relax_cell
-            self.relaxation_stages = relaxation_stages
-            self.fmax = fmax
-            self.max_steps = max_steps
-            self.optimizer = optimizer
-            self.optimizer_options = {} if optimizer_options is None else optimizer_options
-            self.device = device
-            self.pretrained = pretrained
-            self.checkpoint = checkpoint
+    class Input(ASEModelSolver.Input):
+        def __init__(self, ignore_species=None, use_pretrained=True, relax=True, *args, **kwargs):
+            super().__init__(ignore_species, use_pretrained, relax, *args, **kwargs)
 
         def from_directory(self, base_input_dir):
             """
@@ -150,99 +77,3 @@ class CHGNetSolver(SolverBase):
                 self.calculator = CHGNetCalculator(model=model, use_device=self.device)
             else:
                 self.calculator = model
-
-        def update_info_by_structure(self, structure):
-            """
-            Copy the structure and remove any species excluded from the model.
-
-            Parameters
-            ----------
-            structure : pymatgen.Structure
-                Atomic structure
-            """
-            self.st = structure.copy()
-            if self.ignore_species is not None:
-                self.st.remove_species(self.ignore_species)
-
-        def update_info_from_files(self, workdir, rerun):
-            """
-            Do nothing
-            """
-            pass
-
-        def write_input(self, output_dir):
-            """
-            Prepare the working directory, copying base inputs if needed.
-
-            Parameters
-            ----------
-            output_dir : str
-                Path to working directory.
-            """
-            if self.use_pretrained or self.checkpoint is not None:
-                os.makedirs(output_dir, exist_ok=True)
-            elif not os.path.exists(output_dir):
-                import shutil
-
-                shutil.copytree(self.base_input_dir, output_dir)
-
-            # self.st.to("POSCAR", os.path.join(output_dir, "structure.vasp"))
-
-        def cl_args(self, nprocs, nthreads, workdir):
-            """
-            Return the arguments for the Python solver function.
-
-            Parameters
-            ----------
-            nprocs : int
-                The number of processes.
-            nthreads : int
-                The number of threads.
-            workdir : str
-                Path to the working directory.
-
-            Returns
-            -------
-            args : list[str]
-                Working directory passed to the solver.
-            """
-            return [workdir]
-
-    class Output(object):
-        """
-        Output manager.
-        """
-
-        def __init__(self):
-            pass
-
-        def get_results(self, workdir):
-            """
-            Return the energy and the structure at which it was evaluated.
-
-            Parameters
-            ----------
-            workdir : str
-                Path to the working directory.
-
-            Returns
-            -------
-            phys : named_tuple("energy", "structure")
-                Total energy in eV and structure with coordinates in Å.
-            """
-            Phys = namedtuple("PhysVaules", ("energy", "structure"))
-            return Phys(self.ene, self.st)
-
-    def solver_run_schemes(self):
-        return ("function",)
-
-    @classmethod
-    def create(cls, params: ALParams | DFTParams):
-        return cls(
-            params.ignore_species, params.use_pretrained, params.relax,
-            params.fmax, params.device,
-            relax_cell=params.relax_cell, max_steps=params.max_steps,
-            optimizer=params.optimizer, optimizer_options=params.optimizer_options,
-            relaxation_stages=params.relaxation_stages,
-            pretrained=params.pretrained, checkpoint=params.checkpoint,
-        )

@@ -66,6 +66,22 @@ def solvers(**options):
 
 @unittest.skipUnless(importlib.util.find_spec("ase"), "ASE is optional")
 class TestModelSelection(unittest.TestCase):
+    def test_direct_input_defaults_and_sevennet_positional_arguments(self):
+        classes = {name: cls for name, _, cls in wrappers()}
+        chgnet = classes["chgnet"].Input()
+        self.assertTrue(chgnet.use_pretrained)
+        self.assertTrue(chgnet.relax)
+
+        sevennet = classes["sevennet"]
+        self.assertEqual(sevennet.Input().pretrained, "7net-0")
+        for constructor in (sevennet.Input, sevennet):
+            with self.subTest(constructor=constructor):
+                obj = constructor(None, True, False, 0.05, "cpu", "7net-mf-0", True, modal="PBE")
+                settings = obj.input if isinstance(obj, sevennet) else obj
+                self.assertEqual(settings.pretrained, "7net-mf-0")
+                self.assertTrue(settings.relax_cell)
+                self.assertEqual(settings.modal, "PBE")
+
     def test_orb_loaders(self):
         from abics.applications.latgas_abinitio_interface import orb
         from abics.applications.latgas_abinitio_interface.base_solver import create_solver
