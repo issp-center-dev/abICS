@@ -154,24 +154,29 @@ def apply_relaxation_constraints(atoms, structure: Structure, relax_cell: bool) 
     atoms.set_constraint(constraints)
 
 
-def relax_ase_atoms(
-    atoms, structure: Structure, fmax: float, relax_cell: bool, name: str
-) -> Structure:
-    """Optimize positions and optionally the cell for the MACE and SevenNet solvers."""
-    from ase.optimize import BFGS
+def relax_ase_atoms(atoms, settings, name: str) -> Structure:
+    """Relax one solver input with ASE and return only a converged structure."""
+    from ase.optimize import BFGS, FIRE, LBFGS
 
-    apply_relaxation_constraints(atoms, structure, relax_cell)
+    structure = settings.st
+    apply_relaxation_constraints(atoms, structure, settings.relax_cell)
     target = atoms
-    if relax_cell:
+    if settings.relax_cell:
         from ase.filters import FrechetCellFilter
 
         target = FrechetCellFilter(atoms)
-    if not BFGS(target).run(fmax=fmax):
-        raise RuntimeError(f"{name} relaxation did not converge")
+
+    optimizers = {"BFGS": BFGS, "LBFGS": LBFGS, "FIRE": FIRE}
+    optimizer = optimizers[settings.optimizer](target, **settings.optimizer_options)
+    if not optimizer.run(fmax=settings.fmax, steps=settings.max_steps):
+        raise RuntimeError(
+            f"{name} relaxation did not converge with {settings.optimizer} "
+            f"(max_steps={settings.max_steps}, fmax={settings.fmax} eV/Å)"
+        )
 
     # Set the lattice first so Cartesian positions refer to the optimized cell.
     relaxed = structure.copy()
-    if relax_cell:
+    if settings.relax_cell:
         relaxed.lattice = atoms.get_cell().array
     for site, position in zip(relaxed, atoms.get_positions()):
         site.coords = position

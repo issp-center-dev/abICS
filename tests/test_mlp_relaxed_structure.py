@@ -3,7 +3,6 @@ import importlib.util
 import sys
 import warnings
 from pathlib import Path
-from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -34,7 +33,14 @@ def solvers(**options):
         module = load_wrapper(name, {k: MagicMock() for k in fakes})
         params = DFTParams.from_dict({"type": name, **options})
         solver = getattr(module, classname).create(params)
-        solver.input.calculator = MagicMock() if name == "chgnet" else EMT()
+        if name == "chgnet" and not params.relax:
+            solver.input.calculator = MagicMock()
+        else:
+            solver.input.calculator = EMT()
+            if name == "chgnet":
+                solver.input.calculator.get_magnetic_moments = MagicMock(
+                    return_value=np.arange(3, dtype=float)
+                )
         yield name, solver
 
 
@@ -59,30 +65,17 @@ class TestRelaxedStructure(unittest.TestCase):
         original = self.initial.cart_coords.copy()
 
         # Simulate one optimizer step. ASE applies the constraints in set_positions.
-        def move(atoms):
+        def optimize(target):
+            self.assertEqual(isinstance(target, FrechetCellFilter), relax_cell)
+            atoms = target.atoms if relax_cell else target
             if relax_cell:
                 atoms.set_cell(atoms.cell.array * scale, scale_atoms=True)
             atoms.set_positions(atoms.positions + 0.2)
-
-        def optimize(target):
-            self.assertEqual(isinstance(target, FrechetCellFilter), relax_cell)
-            move(target.atoms if relax_cell else target)
             return MagicMock()
-
-        def chgnet_relax(atoms, fmax, relax_cell):
-            self.assertEqual(relax_cell, options.get("relax_cell", False))
-            move(atoms)
-            final = Structure(
-                atoms.cell.array, self.initial.species, atoms.positions,
-                coords_are_cartesian=True,
-            )
-            return {"final_structure": final, "trajectory": SimpleNamespace(energies=[-1., -2.])}
 
         for name, solver in solvers(**options):
             with self.subTest(name=name):
                 solver.input.update_info_by_structure(self.initial)
-                if name == "chgnet":
-                    solver.input.calculator.relax.side_effect = chgnet_relax
                 with warnings.catch_warnings(record=True) as caught:
                     warnings.simplefilter("always", UserWarning)
                     with patch("ase.optimize.BFGS", optimize):
@@ -95,11 +88,10 @@ class TestRelaxedStructure(unittest.TestCase):
                 np.testing.assert_array_equal(final.site_properties["seldyn"], self.movable)
                 np.testing.assert_allclose(solver.input.st.cart_coords, original)
                 if name == "chgnet":
-                    self.assertEqual(solver.output.ene, -2.0)
-                else:
-                    atoms = AseAtomsAdaptor.get_atoms(final)
-                    atoms.calc = solver.input.calculator
-                    self.assertAlmostEqual(solver.output.ene, atoms.get_potential_energy())
+                    np.testing.assert_array_equal(final.site_properties["magmom"], [0, 1, 2])
+                atoms = AseAtomsAdaptor.get_atoms(final)
+                atoms.calc = solver.input.calculator
+                self.assertAlmostEqual(solver.output.ene, atoms.get_potential_energy())
 
     def test_fixed_cell_by_default(self):
         self.check_relaxation()
@@ -118,7 +110,7 @@ class TestRelaxedStructure(unittest.TestCase):
         self.check_relaxation(relax_cell=True)
 
     def test_static_calculation_ignores_relax_cell(self):
-        for name, solver in solvers(relax=False, relax_cell=True):
+        for name, solver in solvers(relax=False, relax_cell=True, max_steps=0):
             with self.subTest(name=name):
                 solver.input.update_info_by_structure(self.initial)
                 if name == "chgnet":
@@ -133,15 +125,70 @@ class TestRelaxedStructure(unittest.TestCase):
                 self.assertEqual(solver.output.st, self.initial)
                 self.assertTrue(np.isfinite(solver.output.ene))
 
-    def test_ase_optimization_failure(self):
+    def test_default_convergence_settings(self):
         for name, solver in solvers():
-            if name == "chgnet":
-                continue
             with self.subTest(name=name), patch("ase.optimize.BFGS") as optimizer:
                 solver.input.update_info_by_structure(self.initial)
-                optimizer.return_value.run.return_value = False
+                solver.calculate_energy(None, ".")
+                optimizer.return_value.run.assert_called_once_with(fmax=0.02, steps=500)
+
+    def test_optimizer_options_and_nonconvergence(self):
+        for method, options in (
+            ("BFGS", {"maxstep": 0.1, "alpha": 50.0}),
+            ("LBFGS", {"memory": 10, "damping": 0.7}),
+            ("FIRE", {"dt": 0.05, "dtmax": 0.5}),
+        ):
+            for name, solver in solvers(
+                optimizer=method.lower(), optimizer_options=options, fmax=0.03, max_steps=7
+            ):
+                with self.subTest(name=name, method=method), patch(
+                    "ase.optimize." + method
+                ) as optimizer:
+                    solver.input.update_info_by_structure(self.initial)
+                    optimizer.return_value.run.return_value = False
+                    message = f"{name} relaxation did not converge.*{method}.*max_steps=7.*0.03"
+                    with self.assertRaisesRegex(RuntimeError, message):
+                        solver.calculate_energy(None, ".")
+                    self.assertEqual(optimizer.call_args.kwargs, options)
+                    optimizer.return_value.run.assert_called_once_with(fmax=0.03, steps=7)
+                    self.assertFalse(hasattr(solver.output, "ene"))
+
+    def test_real_ase_step_limit(self):
+        for name, solver in solvers(max_steps=1, fmax=1e-8):
+            with self.subTest(name=name):
+                solver.input.update_info_by_structure(self.initial)
                 with self.assertRaisesRegex(RuntimeError, "did not converge"):
                     solver.calculate_energy(None, ".")
+
+    def test_cell_stress_can_prevent_convergence_even_with_all_atoms_fixed(self):
+        self.initial.add_site_property("seldyn", [[False] * 3] * len(self.initial))
+        for name, solver in solvers(max_steps=1, fmax=1e-8, relax_cell=True):
+            with self.subTest(name=name), self.assertWarnsRegex(UserWarning, "relax_cell"):
+                solver.input.update_info_by_structure(self.initial)
+                with self.assertRaisesRegex(RuntimeError, "did not converge"):
+                    solver.calculate_energy(None, ".")
+
+
+class TestRelaxationParams(unittest.TestCase):
+    def test_invalid_settings(self):
+        for options in (
+            {"optimizer": "unknown"},
+            {"max_steps": 0},
+            {"max_steps": True},
+            {"max_steps": 1.5},
+            {"fmax": -1.0},
+            {"fmax": float("nan")},
+            {"optimizer_options": "maxstep=0.1"},
+            {"optimizer_options": {"dt": 0.1}},
+            {"optimizer_options": {"restart": "state.json"}},
+            {"optimizer": "FIRE", "optimizer_options": {"dt": 0}},
+            {"optimizer": "LBFGS", "optimizer_options": {"memory": 1.2}},
+        ):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                DFTParams.from_dict({"type": "sevennet", **options})
+
+    def test_unrelated_solver_ignores_relaxation_controls(self):
+        DFTParams.from_dict({"type": "vasp", "optimizer": "custom", "max_steps": 0})
 
 
 if __name__ == "__main__":

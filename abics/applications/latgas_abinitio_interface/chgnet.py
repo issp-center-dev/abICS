@@ -28,11 +28,11 @@ from collections import namedtuple
 from pymatgen.core import Structure
 from pymatgen.io.ase import AseAtomsAdaptor
 from chgnet.model.model import CHGNet
-from chgnet.model import StructOptimizer
+from chgnet.model import CHGNetCalculator
 
 from .base_solver import SolverBase, register_solver
 from .params import ALParams, DFTParams
-from .util import apply_relaxation_constraints
+from .util import relax_ase_atoms
 
 class CHGNetSolver(SolverBase):
     """
@@ -49,7 +49,8 @@ class CHGNetSolver(SolverBase):
     """
 
     def __init__(
-        self, ignore_species, use_pretrained, relax, fmax, device, relax_cell=False
+        self, ignore_species, use_pretrained, relax, fmax, device,
+        relax_cell=False, max_steps=500, optimizer="BFGS", optimizer_options=None,
     ):
         """
         Initialize the solver.
@@ -59,7 +60,9 @@ class CHGNetSolver(SolverBase):
         super(CHGNetSolver, self).__init__("")
         self.path_to_solver = self.calculate_energy
         self.input = CHGNetSolver.Input(
-            ignore_species, use_pretrained, relax, fmax, device, relax_cell=relax_cell
+            ignore_species, use_pretrained, relax, fmax, device,
+            relax_cell=relax_cell, max_steps=max_steps,
+            optimizer=optimizer, optimizer_options=optimizer_options,
         )
         self.output = CHGNetSolver.Output()
 
@@ -71,16 +74,10 @@ class CHGNetSolver(SolverBase):
 
         if self.input.relax:
             atoms = AseAtomsAdaptor.get_atoms(st)
-            apply_relaxation_constraints(atoms, st, self.input.relax_cell)
-            result = self.input.calculator.relax(
-                atoms=atoms, fmax=self.input.fmax, relax_cell=self.input.relax_cell
-            )
-            # Get predicted energy
-            ene = result["trajectory"].energies[-1]
-            st = result["final_structure"]
-            # CHGNet replaces site properties when it assigns magnetic moments.
-            if "seldyn" in self.input.st.site_properties:
-                st.add_site_property("seldyn", self.input.st.site_properties["seldyn"])
+            atoms.calc = self.input.calculator
+            st = relax_ase_atoms(atoms, self.input, self.name())
+            ene = atoms.get_potential_energy()
+            st.add_site_property("magmom", atoms.get_magnetic_moments().tolist())
         else:
             comp = st.composition.as_dict()
             num_atoms = sum([comp[key] for key in comp.keys()])
@@ -106,15 +103,21 @@ class CHGNetSolver(SolverBase):
             ignore_species=None,
             use_pretrained=True,
             relax=True,
-            fmax=0.1,
+            fmax=0.02,
             device="cpu",
             relax_cell=False,
+            max_steps=500,
+            optimizer="BFGS",
+            optimizer_options=None,
         ):
             self.ignore_species = ignore_species
             self.use_pretrained = use_pretrained
             self.relax = relax
             self.relax_cell = relax_cell
             self.fmax = fmax
+            self.max_steps = max_steps
+            self.optimizer = optimizer
+            self.optimizer_options = {} if optimizer_options is None else optimizer_options
             self.device = device
             # self.st = Structure()
 
@@ -128,18 +131,15 @@ class CHGNetSolver(SolverBase):
             """
             self.base_input_dir = base_input_dir
             model_file = os.path.join(base_input_dir, "deployed.pth.tar")
-            if not self.use_pretrained:
-                if self.relax:
-                    model = CHGNet.from_file(model_file)
-                    self.calculator = StructOptimizer(model=model, optimizer_class="BFGS")
-                else:
-                    self.calculator = CHGNet.from_file(model_file)
+            if self.use_pretrained:
+                model = CHGNet.load(use_device=self.device)
             else:
-                if self.relax:
-                    model = CHGNet.load(use_device=self.device)
-                    self.calculator = StructOptimizer(model=model, optimizer_class="BFGS")
-                else:
-                    self.calculator = CHGNet.load(use_device=self.device)
+                model = CHGNet.from_file(model_file)
+            if self.relax:
+                # StructOptimizer discards the convergence flag returned by ASE.
+                self.calculator = CHGNetCalculator(model=model, use_device=self.device)
+            else:
+                self.calculator = model
 
         def update_info_by_structure(self, structure):
             """
@@ -228,11 +228,9 @@ class CHGNetSolver(SolverBase):
 
     @classmethod
     def create(cls, params: ALParams | DFTParams):
-        ignore_species = params.ignore_species
-        use_pretrained = params.use_pretrained
-        relax = params.relax
-        fmax = params.fmax
-        device = params.device
         return cls(
-            ignore_species, use_pretrained, relax, fmax, device, relax_cell=params.relax_cell
+            params.ignore_species, params.use_pretrained, params.relax,
+            params.fmax, params.device,
+            relax_cell=params.relax_cell, max_steps=params.max_steps,
+            optimizer=params.optimizer, optimizer_options=params.optimizer_options,
         )

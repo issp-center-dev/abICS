@@ -49,7 +49,8 @@ class MaceSolver(SolverBase):
     """
 
     def __init__(
-        self, ignore_species, use_pretrained, relax, fmax, device, relax_cell=False
+        self, ignore_species, use_pretrained, relax, fmax, device,
+        relax_cell=False, max_steps=500, optimizer="BFGS", optimizer_options=None,
     ):
         """
         Initialize the solver.
@@ -59,7 +60,9 @@ class MaceSolver(SolverBase):
         super(MaceSolver, self).__init__("")
         self.path_to_solver = self.calculate_energy
         self.input = MaceSolver.Input(
-            ignore_species, use_pretrained, relax, fmax, device, relax_cell=relax_cell
+            ignore_species, use_pretrained, relax, fmax, device,
+            relax_cell=relax_cell, max_steps=max_steps,
+            optimizer=optimizer, optimizer_options=optimizer_options,
         )
         self.output = MaceSolver.Output()
 
@@ -77,9 +80,7 @@ class MaceSolver(SolverBase):
         atoms.calc = self.input.calculator
 
         if self.input.relax:
-            st = relax_ase_atoms(
-                atoms, st, self.input.fmax, self.input.relax_cell, self.name()
-            )
+            st = relax_ase_atoms(atoms, self.input, self.name())
 
         # Get predicted energy
         ene = atoms.get_total_energy()
@@ -104,15 +105,21 @@ class MaceSolver(SolverBase):
             ignore_species=None,
             use_pretrained=False,
             relax=False,
-            fmax=0.1,
+            fmax=0.02,
             device="cpu",
             relax_cell=False,
+            max_steps=500,
+            optimizer="BFGS",
+            optimizer_options=None,
         ):
             self.ignore_species = ignore_species
             self.use_pretrained = use_pretrained
             self.relax = relax
             self.relax_cell = relax_cell
             self.fmax = fmax
+            self.max_steps = max_steps
+            self.optimizer = optimizer
+            self.optimizer_options = {} if optimizer_options is None else optimizer_options
             self.device = device
             # self.st = Structure()
 
@@ -218,11 +225,9 @@ class MaceSolver(SolverBase):
 
     @classmethod
     def create(cls, params: ALParams | DFTParams):
-        ignore_species = params.ignore_species
-        use_pretrained = params.use_pretrained
-        relax = params.relax
-        fmax = params.fmax
-        device = params.device
         return cls(
-            ignore_species, use_pretrained, relax, fmax, device, relax_cell=params.relax_cell
+            params.ignore_species, params.use_pretrained, params.relax,
+            params.fmax, params.device,
+            relax_cell=params.relax_cell, max_steps=params.max_steps,
+            optimizer=params.optimizer, optimizer_options=params.optimizer_options,
         )

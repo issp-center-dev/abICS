@@ -106,7 +106,7 @@ Keywords
    **Format :** bool
 
    **Description :**
-   By default (``true``), BFGS optimizes the atomic positions before energy evaluation.
+   By default (``true``), the solver optimizes atomic positions before energy evaluation.
    The ``relaxation`` flags in ``config.base_structure`` and ``config.defect_structure.groups``
    specify which Cartesian components can move. For example, with a fixed cell,
    ``[true, false, true]`` allows motion along x and z while keeping y fixed.
@@ -131,9 +131,52 @@ Keywords
    **Format :** float
 
    **Description :**
-   Maximum force threshold for BFGS convergence (default 0.1 eV/Å).
+   The maximum force must fall below this threshold (default 0.02 eV/Å).
    With ``relax_cell = true``, this also applies to the cell forces derived from stress.
    Used only when ``relax = true``.
+
+-  ``max_steps`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+
+   **Format :** positive integer
+
+   **Description :**
+   Maximum number of optimizer steps per structure (default 500).
+   If the structure has not converged by the last step, abICS raises an error
+   and stops sampling to avoid using an unconverged energy.
+   This limit is independent of the number of Monte Carlo steps.
+
+-  ``optimizer`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+
+   **Format :** str
+
+   **Description :**
+   ASE optimizer for relaxation. Choose ``"BFGS"`` (default), ``"LBFGS"``, or ``"FIRE"``.
+
+-  ``optimizer_options`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+
+   **Format :** TOML table
+
+   **Description :**
+   Optional settings for the selected ASE optimizer. Unspecified options use ASE defaults.
+   All values must be positive. The solver ignores the optimizer settings and
+   ``max_steps`` when ``relax = false``.
+
+   - ``BFGS`` accepts ``maxstep`` and ``alpha``.
+   - ``LBFGS`` also accepts ``memory`` (integer) and ``damping``.
+   - ``FIRE`` accepts ``maxstep``, ``dt`` (initial time step), and ``dtmax`` (maximum time step).
+
+   For example, the following settings allow up to 500 FIRE steps per structure.
+   Here ``maxstep`` limits the step length in Å, while ``max_steps`` limits the number of steps.
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "sevennet"
+      relax = true
+      fmax = 0.02
+      max_steps = 500
+      optimizer = "FIRE"
+      optimizer_options = { maxstep = 0.1, dt = 0.05 }
 
 -  ``device`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
 

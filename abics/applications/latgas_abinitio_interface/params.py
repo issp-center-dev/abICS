@@ -14,6 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
+import math
 import os
 
 from ...util import expand_path, expand_cmd_path
@@ -36,7 +37,10 @@ class DFTParams:
         self.use_pretrained = True
         self.relax = True
         self.relax_cell = False
-        self.fmax = 0.1
+        self.fmax = 0.02
+        self.max_steps = 500
+        self.optimizer = "BFGS"
+        self.optimizer_options = {}
         self.device = "cpu"
         self.pretrained = None
 
@@ -83,11 +87,45 @@ class DFTParams:
         params.use_pretrained = d.get("use_pretrained", True)
         params.relax = d.get("relax", True)
         params.relax_cell = d.get("relax_cell", False)
-        params.fmax = d.get("fmax", 0.1)
+        params.fmax = d.get("fmax", params.fmax)
+        params.max_steps = d.get("max_steps", params.max_steps)
+        params.optimizer = d.get("optimizer", params.optimizer)
+        params.optimizer_options = d.get("optimizer_options", params.optimizer_options)
+        if params.relax and params.solver.lower() in ("sevennet", "mace", "chgnet"):
+            params._validate_relaxation()
         params.device = d.get("device", "cpu")
         params.properties = d
 
         return params
+
+    def _validate_relaxation(self):
+        def positive(value):
+            return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+        if not positive(self.fmax):
+            raise ValueError("fmax must be a positive finite number")
+        if type(self.max_steps) is not int or self.max_steps < 1:
+            raise ValueError("max_steps must be a positive integer")
+
+        # Limit options to numerical controls. File and restart settings would
+        # otherwise be shared across independent relaxations and MPI ranks.
+        allowed = {
+            "BFGS": ("maxstep", "alpha"),
+            "LBFGS": ("maxstep", "alpha", "memory", "damping"),
+            "FIRE": ("maxstep", "dt", "dtmax"),
+        }
+        if not isinstance(self.optimizer, str) or self.optimizer.upper() not in allowed:
+            raise ValueError("optimizer must be BFGS, LBFGS or FIRE")
+        self.optimizer = self.optimizer.upper()
+        if not isinstance(self.optimizer_options, dict):
+            raise ValueError("optimizer_options must be a TOML table")
+        for key, value in self.optimizer_options.items():
+            if key not in allowed[self.optimizer]:
+                raise ValueError(f"Unsupported {self.optimizer} optimizer option: {key}")
+            if key == "memory" and type(value) is not int:
+                raise ValueError("LBFGS memory must be a positive integer")
+            if not positive(value):
+                raise ValueError(f"{key} must be a positive finite number")
 
     @classmethod
     def from_toml(cls, f):

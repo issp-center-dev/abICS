@@ -358,7 +358,9 @@ see the SevenNet documentation for the available model names.
 
 By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
-Use ``fmax`` to adjust the force threshold or ``relax = false`` to skip relaxation.
+By default, BFGS has up to 500 steps (``max_steps``) to reach a force threshold of
+0.02 eV/Å (``fmax``). Use ``optimizer`` and ``optimizer_options`` to change the algorithm
+and its settings, or set ``relax = false`` to skip relaxation.
 To run on a GPU, set ``device = 'cuda'``.
 See :doc:`../inputfiles/parameter_solver` for details of these parameters.
 
@@ -516,7 +518,9 @@ The model is downloaded on first use.
 
 By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
-Use ``fmax`` to adjust the force threshold or ``relax = false`` to skip relaxation.
+By default, BFGS has up to 500 steps (``max_steps``) to reach a force threshold of
+0.02 eV/Å (``fmax``). Use ``optimizer`` and ``optimizer_options`` to change the algorithm
+and its settings, or set ``relax = false`` to skip relaxation.
 To run on a GPU, set ``device = 'cuda'``.
 See :doc:`../inputfiles/parameter_solver` for details of these parameters.
 
@@ -606,7 +610,9 @@ In this case the pretrained model shipped with CHGNet (the model loaded by ``CHG
 
 By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
-Use ``fmax`` to adjust the force threshold or ``relax = false`` to skip relaxation.
+By default, BFGS has up to 500 steps (``max_steps``) to reach a force threshold of
+0.02 eV/Å (``fmax``). Use ``optimizer`` and ``optimizer_options`` to change the algorithm
+and its settings, or set ``relax = false`` to skip relaxation.
 To run on a GPU, set ``device = 'cuda'``.
 See :doc:`../inputfiles/parameter_solver` for details of these parameters.
 

@@ -160,7 +160,7 @@
    **形式 :** bool型
 
    **説明 :**
-   デフォルト (``true``) では, BFGS 法で原子位置を最適化してからエネルギーを評価します.
+   デフォルト (``true``) では, 原子位置を最適化してからエネルギーを評価します.
    ``config.base_structure`` および ``config.defect_structure.groups`` の ``relaxation`` で,
    各原子が移動できる方向を直交座標系で指定します. 例えば, セルを固定した状態で
    ``[true, false, true]`` を指定すると, y 座標を固定し, x 方向と z 方向のみ移動を許します.
@@ -185,9 +185,53 @@
    **形式 :** float型
 
    **説明 :**
-   BFGS 法の収束判定に用いる力の最大値のしきい値を指定します (デフォルトは 0.1 eV/Å).
+   力の最大値がこのしきい値を下回ると収束と判定します (デフォルトは 0.02 eV/Å).
    ``relax_cell = true`` の場合, 応力から求めたセルに対する力にもこのしきい値を適用します.
    ``relax = true`` の場合のみ使用されます.
+
+-  ``max_steps`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+
+   **形式 :** 正の整数
+
+   **説明 :**
+   各構造の最適化におけるステップ数の上限です (デフォルトは 500).
+   上限までに収束しなかった場合, 未収束のエネルギーを使わないように,
+   abICS はエラーを出してサンプリングを停止します.
+   モンテカルロ法のステップ数とは独立に設定できます.
+
+-  ``optimizer`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+
+   **形式 :** str型
+
+   **説明 :**
+   構造最適化に用いる ASE のアルゴリズムを
+   ``"BFGS"`` (デフォルト), ``"LBFGS"``, ``"FIRE"`` から選びます.
+
+-  ``optimizer_options`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+
+   **形式 :** TOML テーブル
+
+   **説明 :**
+   選択したアルゴリズムのパラメータを指定します. 省略した項目には ASE のデフォルト値を使います.
+   各パラメータには正の値を指定してください. ``relax = false`` の場合,
+   アルゴリズムに関する設定と ``max_steps`` は無視されます.
+
+   - ``BFGS`` では ``maxstep`` と ``alpha`` を指定できます.
+   - ``LBFGS`` では上記に加えて ``memory`` (整数) と ``damping`` を指定できます.
+   - ``FIRE`` では ``maxstep``, ``dt`` (初期時間刻み), ``dtmax`` (最大時間刻み) を指定できます.
+
+   以下の例では, 各構造を FIRE 法で最大 500 ステップまで最適化します.
+   ``maxstep`` は 1 ステップの移動量の上限 (Å), ``max_steps`` はステップ数の上限です.
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "sevennet"
+      relax = true
+      fmax = 0.02
+      max_steps = 500
+      optimizer = "FIRE"
+      optimizer_options = { maxstep = 0.1, dt = 0.05 }
 
 -  ``device`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
 
