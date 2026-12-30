@@ -43,6 +43,8 @@ class DFTParams:
         self.optimizer_options = {}
         self.device = "cpu"
         self.pretrained = None
+        self.checkpoint = None
+        self.modal = None
 
     @classmethod
     def from_dict(cls, d):
@@ -74,9 +76,6 @@ class DFTParams:
         else:
             params.path = ""
 
-        if params.solver == "sevennet":
-            params.pretrained = d.get("pretrained", "7net-0")
-
         params.perturb = d.get("perturb", 0.1)
         params.ignore_species = d.get("ignore_species", None)
         params.constraint_module = d.get("constraint_module", None)
@@ -91,12 +90,38 @@ class DFTParams:
         params.max_steps = d.get("max_steps", params.max_steps)
         params.optimizer = d.get("optimizer", params.optimizer)
         params.optimizer_options = d.get("optimizer_options", params.optimizer_options)
-        if params.relax and params.solver.lower() in ("sevennet", "mace", "chgnet"):
-            params._validate_relaxation()
+        if params.solver.lower() in ("sevennet", "mace", "chgnet"):
+            params._read_model_settings(d)
+            if params.relax:
+                params._validate_relaxation()
         params.device = d.get("device", "cpu")
         params.properties = d
 
         return params
+
+    def _read_model_settings(self, d):
+        sevennet = self.solver.lower() == "sevennet"
+        if not isinstance(self.use_pretrained, bool):
+            raise ValueError("use_pretrained must be true or false")
+        for key in ("pretrained", "checkpoint", "modal"):
+            if key in d and (not isinstance(d[key], str) or not d[key].strip()):
+                raise ValueError(f"{key} must be a nonempty string")
+        if self.use_pretrained:
+            if "checkpoint" in d:
+                raise ValueError("Set use_pretrained = false to load a local checkpoint")
+            self.pretrained = d.get("pretrained", "7net-0" if sevennet else None)
+        else:
+            if "pretrained" in d:
+                raise ValueError("pretrained requires use_pretrained = true")
+            if "checkpoint" in d:
+                if len(self.base_input_dir) != 1:
+                    raise ValueError("A single checkpoint cannot select multiple models")
+                # Resolve before sampling changes into a replica or MC directory.
+                self.checkpoint = expand_path(d["checkpoint"], os.getcwd())
+        if "modal" in d:
+            if not sevennet:
+                raise ValueError("modal is only supported by SevenNet")
+            self.modal = d["modal"]
 
     def _validate_relaxation(self):
         def positive(value):

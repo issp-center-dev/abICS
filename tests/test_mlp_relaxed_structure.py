@@ -1,6 +1,7 @@
-"""Test the wrappers' geometry/energy consistency without loading ML models."""
+"""Test model selection and relaxation without loading ML models."""
 import importlib.util
 import sys
+import tempfile
 import warnings
 from pathlib import Path
 import unittest
@@ -10,6 +11,7 @@ import numpy as np
 from pymatgen.core import Structure
 
 from abics.applications.latgas_abinitio_interface.params import DFTParams
+from abics.applications.latgas_abinitio_interface.util import backup_solver_inputs
 
 
 def load_wrapper(name, fakes):
@@ -17,22 +19,35 @@ def load_wrapper(name, fakes):
     path = Path(__file__).resolve().parents[1] / "abics" / "applications" / "latgas_abinitio_interface" / (name + ".py")
     spec = importlib.util.spec_from_file_location(package + "._test_" + name, path)
     module = importlib.util.module_from_spec(spec)
-    with patch.dict(sys.modules, fakes):
+    # Restore only the fake ML packages. Removing newly imported ASE or NumPy
+    # extensions from sys.modules can break subsequent imports in this process.
+    original = {key: sys.modules[key] for key in fakes if key in sys.modules}
+    sys.modules.update(fakes)
+    try:
         spec.loader.exec_module(module)
+    finally:
+        for key in fakes:
+            sys.modules.pop(key, None)
+        sys.modules.update(original)
     return module
 
 
-def solvers(**options):
-    from ase.calculators.emt import EMT
-
+def wrappers():
     for name, classname, fakes in (
         ("mace", "MaceSolver", ("mace", "mace.calculators")),
         ("sevennet", "SevennetSolver", ("sevenn", "sevenn.sevennet_calculator")),
         ("chgnet", "CHGNetSolver", ("chgnet", "chgnet.model", "chgnet.model.model")),
     ):
         module = load_wrapper(name, {k: MagicMock() for k in fakes})
+        yield name, module, getattr(module, classname)
+
+
+def solvers(**options):
+    from ase.calculators.emt import EMT
+
+    for name, _, cls in wrappers():
         params = DFTParams.from_dict({"type": name, **options})
-        solver = getattr(module, classname).create(params)
+        solver = cls.create(params)
         if name == "chgnet" and not params.relax:
             solver.input.calculator = MagicMock()
         else:
@@ -42,6 +57,102 @@ def solvers(**options):
                     return_value=np.arange(3, dtype=float)
                 )
         yield name, solver
+
+
+@unittest.skipUnless(importlib.util.find_spec("ase"), "ASE is optional")
+class TestModelSelection(unittest.TestCase):
+    def test_named_models_and_package_defaults(self):
+        names = {"sevennet": "7net-mf-0", "mace": "small", "chgnet": "r2scan"}
+        for name, module, cls in wrappers():
+            for named in (False, True):
+                with self.subTest(name=name, named=named):
+                    options = {"pretrained": names[name]} if named else {}
+                    if named and name == "sevennet":
+                        options["modal"] = "PBE"
+                    params = DFTParams.from_dict({"type": name, **options})
+                    cls.create(params).input.from_directory("baseinput")
+                    if name == "sevennet":
+                        args = module.SevenNetCalculator.call_args.kwargs
+                        self.assertEqual(args["model"], names[name] if named else "7net-0")
+                        self.assertEqual(args.get("modal"), options.get("modal"))
+                    elif name == "mace":
+                        args = module.mace_mp.call_args.kwargs
+                        self.assertEqual(args.get("model"), options.get("pretrained"))
+                    else:
+                        args = module.CHGNet.load.call_args.kwargs
+                        self.assertEqual(args.get("model_name"), options.get("pretrained"))
+
+    def test_local_models(self):
+        filenames = {
+            "sevennet": "deployed.pth", "mace": "deployed.model", "chgnet": "deployed.pth.tar"
+        }
+        for name, module, cls in wrappers():
+            for explicit in (False, True):
+                with self.subTest(name=name, explicit=explicit), tempfile.TemporaryDirectory() as tmp:
+                    base = Path(tmp) / "base"
+                    options = {"type": name, "use_pretrained": False, "relax": False}
+                    if name == "sevennet":
+                        options["modal"] = "R2SCAN"
+                    if explicit:
+                        options["checkpoint"] = "models/custom.pth"
+                        expected = str(Path.cwd() / options["checkpoint"])
+                    else:
+                        expected = str(base / filenames[name])
+                    solver = cls.create(DFTParams.from_dict(options))
+                    solver.input.from_directory(str(base))
+                    if explicit:
+                        output = Path(tmp) / "work"
+                        solver.input.write_input(output)
+                        self.assertTrue(output.is_dir())
+                        self.assertFalse(base.exists())
+                    if name == "sevennet":
+                        module.SevenNetCalculator.assert_called_with(
+                            model=expected, device="cpu", modal="R2SCAN"
+                        )
+                    elif name == "mace":
+                        paths = module.MACECalculator.call_args.kwargs["model_paths"]
+                        self.assertEqual(paths, [expected])
+                    else:
+                        module.CHGNet.from_file.assert_called_with(expected)
+
+
+class TestModelSettings(unittest.TestCase):
+    def test_ambiguous_or_invalid_selection(self):
+        for options in (
+            {"checkpoint": "a.model"},
+            {"use_pretrained": "false"},
+            {"use_pretrained": False, "pretrained": "small"},
+            {"use_pretrained": False, "checkpoint": "a.model", "base_input_dir": ["a", "b"]},
+            {"modal": "PBE"},
+            {"pretrained": ""},
+            {"pretrained": 0.3},
+            {"use_pretrained": False, "checkpoint": " "},
+        ):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                DFTParams.from_dict({"type": "mace", "relax": False, **options})
+
+    def test_active_learning_backups(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkpoint = root / "custom.model"
+            checkpoint.write_text("selected")
+            params = DFTParams.from_dict({
+                "type": "mace", "use_pretrained": False, "checkpoint": str(checkpoint)
+            })
+            backup_solver_inputs(params, root)
+            self.assertEqual((root / "baseinput0/custom.model").read_text(), "selected")
+            mc = root / "MC1"
+            dirs = [root / "a", root / "b"]
+            for directory in dirs:
+                directory.mkdir()
+                (directory / "deployed.model").write_text(directory.name)
+            params = DFTParams.from_dict({
+                "type": "mace", "use_pretrained": False, "base_input_dir": list(map(str, dirs))
+            })
+            backup_solver_inputs(params, mc)
+            for index, directory in enumerate(dirs):
+                saved = mc / f"baseinput{index}" / "deployed.model"
+                self.assertEqual(saved.read_text(), directory.name)
 
 
 @unittest.skipUnless(importlib.util.find_spec("ase"), "ASE is optional")

@@ -51,6 +51,7 @@ class CHGNetSolver(SolverBase):
     def __init__(
         self, ignore_species, use_pretrained, relax, fmax, device,
         relax_cell=False, max_steps=500, optimizer="BFGS", optimizer_options=None,
+        pretrained=None, checkpoint=None,
     ):
         """
         Initialize the solver.
@@ -63,6 +64,7 @@ class CHGNetSolver(SolverBase):
             ignore_species, use_pretrained, relax, fmax, device,
             relax_cell=relax_cell, max_steps=max_steps,
             optimizer=optimizer, optimizer_options=optimizer_options,
+            pretrained=pretrained, checkpoint=checkpoint,
         )
         self.output = CHGNetSolver.Output()
 
@@ -109,6 +111,8 @@ class CHGNetSolver(SolverBase):
             max_steps=500,
             optimizer="BFGS",
             optimizer_options=None,
+            pretrained=None,
+            checkpoint=None,
         ):
             self.ignore_species = ignore_species
             self.use_pretrained = use_pretrained
@@ -119,7 +123,8 @@ class CHGNetSolver(SolverBase):
             self.optimizer = optimizer
             self.optimizer_options = {} if optimizer_options is None else optimizer_options
             self.device = device
-            # self.st = Structure()
+            self.pretrained = pretrained
+            self.checkpoint = checkpoint
 
         def from_directory(self, base_input_dir):
             """
@@ -130,11 +135,12 @@ class CHGNetSolver(SolverBase):
                 Path to the directory including base input files.
             """
             self.base_input_dir = base_input_dir
-            model_file = os.path.join(base_input_dir, "deployed.pth.tar")
             if self.use_pretrained:
-                model = CHGNet.load(use_device=self.device)
+                options = {"model_name": self.pretrained} if self.pretrained is not None else {}
+                model = CHGNet.load(use_device=self.device, **options)
             else:
-                model = CHGNet.from_file(model_file)
+                model_file = self.checkpoint or os.path.join(base_input_dir, "deployed.pth.tar")
+                model = CHGNet.from_file(model_file).to(self.device)
             if self.relax:
                 # StructOptimizer discards the convergence flag returned by ASE.
                 self.calculator = CHGNetCalculator(model=model, use_device=self.device)
@@ -169,7 +175,9 @@ class CHGNetSolver(SolverBase):
             workdir : str
                 Path to working directory.
             """
-            if not os.path.exists(output_dir):
+            if self.checkpoint is not None:
+                os.makedirs(output_dir, exist_ok=True)
+            elif not os.path.exists(output_dir):
                 import shutil
 
                 shutil.copytree(self.base_input_dir, output_dir)
@@ -233,4 +241,5 @@ class CHGNetSolver(SolverBase):
             params.fmax, params.device,
             relax_cell=params.relax_cell, max_steps=params.max_steps,
             optimizer=params.optimizer, optimizer_options=params.optimizer_options,
+            pretrained=params.pretrained, checkpoint=params.checkpoint,
         )

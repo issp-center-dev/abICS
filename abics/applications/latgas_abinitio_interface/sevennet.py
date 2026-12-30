@@ -51,6 +51,7 @@ class SevennetSolver(SolverBase):
     def __init__(
         self, ignore_species, use_pretrained, relax, fmax, device, pretrained,
         relax_cell=False, max_steps=500, optimizer="BFGS", optimizer_options=None,
+        checkpoint=None, modal=None,
     ):
         """
         Initialize the solver.
@@ -63,6 +64,7 @@ class SevennetSolver(SolverBase):
             ignore_species, use_pretrained, relax, fmax, device, pretrained,
             relax_cell=relax_cell, max_steps=max_steps,
             optimizer=optimizer, optimizer_options=optimizer_options,
+            checkpoint=checkpoint, modal=modal,
         )
         self.output = SevennetSolver.Output()
 
@@ -112,6 +114,8 @@ class SevennetSolver(SolverBase):
             max_steps=500,
             optimizer="BFGS",
             optimizer_options=None,
+            checkpoint=None,
+            modal=None,
         ):
             self.ignore_species = ignore_species
             self.use_pretrained = use_pretrained
@@ -123,7 +127,8 @@ class SevennetSolver(SolverBase):
             self.optimizer_options = {} if optimizer_options is None else optimizer_options
             self.device = device
             self.pretrained = pretrained
-            # self.st = Structure()
+            self.checkpoint = checkpoint
+            self.modal = modal
 
         def from_directory(self, base_input_dir):
             """
@@ -134,10 +139,11 @@ class SevennetSolver(SolverBase):
                 Path to the directory including base input files.
             """
             self.base_input_dir = base_input_dir
+            model = self.pretrained
             if not self.use_pretrained:
-                self.calculator = SevenNetCalculator(os.path.join(base_input_dir, "deployed.pth"), device=self.device)
-            else:
-                self.calculator = SevenNetCalculator(model=self.pretrained, device=self.device)
+                model = self.checkpoint or os.path.join(base_input_dir, "deployed.pth")
+            options = {"modal": self.modal} if self.modal is not None else {}
+            self.calculator = SevenNetCalculator(model=model, device=self.device, **options)
 
         def update_info_by_structure(self, structure):
             """
@@ -167,7 +173,9 @@ class SevennetSolver(SolverBase):
             workdir : str
                 Path to working directory.
             """
-            if not os.path.exists(output_dir):
+            if self.checkpoint is not None:
+                os.makedirs(output_dir, exist_ok=True)
+            elif not os.path.exists(output_dir):
                 import shutil
 
                 shutil.copytree(self.base_input_dir, output_dir)
@@ -231,4 +239,5 @@ class SevennetSolver(SolverBase):
             params.fmax, params.device, params.pretrained,
             relax_cell=params.relax_cell, max_steps=params.max_steps,
             optimizer=params.optimizer, optimizer_options=params.optimizer_options,
+            checkpoint=params.checkpoint, modal=params.modal,
         )

@@ -15,7 +15,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
+import shutil
 import warnings
+from pathlib import Path
 
 import numpy as np
 from pymatgen.core import Structure
@@ -121,6 +123,17 @@ def structure_from_XSF(input_string: str):
 
     s = Structure(lattice, species, coords, coords_are_cartesian=True)
     return s
+
+
+def backup_solver_inputs(params, mc_dir):
+    """Save the inputs actually used for this active-learning iteration."""
+    if params.checkpoint is not None:
+        target = Path(mc_dir) / "baseinput0"
+        target.mkdir()
+        shutil.copy2(params.checkpoint, target)
+    else:
+        for index, directory in enumerate(params.base_input_dir):
+            shutil.copytree(directory, Path(mc_dir) / f"baseinput{index}")
 
 
 def apply_relaxation_constraints(atoms, structure: Structure, relax_cell: bool) -> None:

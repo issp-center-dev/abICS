@@ -146,14 +146,51 @@
    **形式 :** bool型
 
    **説明 :**
-   ``true`` の場合, 各ソフトウェアが提供する学習済みモデルを利用します. ``false`` の場合, ``base_input_dir`` にある ``abics_train`` で学習したモデルを利用します. デフォルト値 = true.
+   デフォルト (``true``) では, モデル名を指定して学習済みモデルを利用します.
+   手元のモデルを ``checkpoint`` または ``base_input_dir`` から読み込む場合は ``false`` を指定します.
 
--  ``pretrained`` (``type = "sevennet"`` のみ)
+-  ``pretrained`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
 
    **形式 :** str型
 
    **説明 :**
-   ``use_pretrained = true`` の場合に利用する SevenNet の学習済みモデル名を指定します. デフォルト値 = "7net-0".
+   ``use_pretrained = true`` の場合に利用する学習済みモデル名を指定します.
+   選択できるモデルはインストールしたパッケージのバージョンによって異なります.
+
+   - SevenNet のデフォルトは ``"7net-0"`` です. 複数の計算条件で学習したモデルでは ``modal`` も指定します.
+   - MACE では ``mace_mp()`` のデフォルトモデルを使います. サイズを選ぶ場合は, 例えば ``pretrained = "small"`` と指定します.
+   - CHGNet では ``CHGNet.load()`` のデフォルトモデルを使います. ``"0.3.0"`` や ``"r2scan"`` などを指定できます.
+
+-  ``modal`` (``type = "sevennet"`` のみ)
+
+   **形式 :** str型
+
+   **説明 :**
+   複数の計算条件で学習した SevenNet モデル (multi-fidelity モデル) で, どの条件に対応する予測を使うかを指定します.
+   例えば ``"7net-mf-0"`` では ``"PBE"`` または ``"R2SCAN"`` を指定します.
+   手元のモデルでも使用できます. 大文字と小文字はモデル内の表記に合わせてください.
+   単一の計算条件で学習したモデルでは省略します.
+
+-  ``checkpoint`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+
+   **形式 :** str型
+
+   **説明 :**
+   選択したソルバーで読み込めるモデルファイルのパスを指定します.
+   ``use_pretrained = false`` とし, ``pretrained`` は省略してください.
+   相対パスの基準は abICS を起動したディレクトリです.
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "mace"
+      use_pretrained = false
+      checkpoint = "./models/my_model.model"
+
+   この設定では一つのファイルを指定します. ``abics_train`` でモデルを更新する能動学習や,
+   複数の入力ディレクトリを使用する場合は ``checkpoint`` を省略してください.
+   各 ``base_input_dir`` から ``deployed.pth`` (SevenNet), ``deployed.model`` (MACE),
+   ``deployed.pth.tar`` (CHGNet) を読み込みます.
 
 -  ``relax`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
 

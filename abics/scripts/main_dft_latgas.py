@@ -18,7 +18,7 @@ from typing import MutableMapping, Union
 
 from mpi4py import MPI
 import copy
-import sys, os, shutil
+import sys, os
 import datetime
 
 import numpy as np
@@ -57,6 +57,7 @@ from abics.applications.latgas_abinitio_interface.base_solver import (
     create_solver,
 )
 from abics.applications.latgas_abinitio_interface.params import DFTParams
+from abics.applications.latgas_abinitio_interface.util import backup_solver_inputs
 
 from abics.util import exists_on_all_nodes
 
@@ -187,9 +188,14 @@ def main_dft_latgas(params_root: MutableMapping):
         solvers.append(solver)
 
     logger.info(f"-Setting up {dftparams.solver} solver for configuration energies")
-    logger.info(
-        "--Base input is taken from {}".format(",".join(dftparams.base_input_dir))
-    )
+    if dftparams.checkpoint:
+        logger.info("--Loading checkpoint %s", dftparams.checkpoint)
+    elif dftparams.pretrained:
+        logger.info("--Using pretrained model %s", dftparams.pretrained)
+    else:
+        logger.info("--Base input is taken from %s", ",".join(dftparams.base_input_dir))
+    if dftparams.modal:
+        logger.info("--SevenNet modal: %s", dftparams.modal)
 
     # model setup
     # we first choose a "model" defining how to perform energy calculations and trial steps
@@ -331,9 +337,7 @@ def main_dft_latgas(params_root: MutableMapping):
                         logger.info(
                             f"---Will use local tmpdir for {dftparams.solver} run"
                         )
-                        # backup baseinput for this AL step
-                        for j, d in enumerate(dftparams.base_input_dir):
-                            shutil.copytree(d, "MC{}/baseinput{}".format(i, j))
+                        backup_solver_inputs(dftparams, f"MC{i}")
                     sys.stdout.flush()
                 commAll.Barrier()
                 rootdir = os.getcwd()

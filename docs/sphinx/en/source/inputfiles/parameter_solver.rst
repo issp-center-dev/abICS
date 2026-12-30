@@ -92,14 +92,50 @@ Keywords
    **Format :** bool
 
    **Description :**
-   If ``true``, use the pretrained model distributed with each package. If ``false``, use the model trained by ``abics_train``, which is read from ``base_input_dir``. The default value is true.
+   By default (``true``), the solver loads a pretrained model by name.
+   Set this to ``false`` to read a local model from ``checkpoint`` or ``base_input_dir``.
 
--  ``pretrained`` (Only for ``type = "sevennet"``)
+-  ``pretrained`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
 
    **Format :** str
 
    **Description :**
-   Name of the SevenNet pretrained model used when ``use_pretrained = true``. The default value is "7net-0".
+   Model name to use with ``use_pretrained = true``. Available names depend on the
+   installed package version. Specify a name to make the choice explicit.
+
+   - SevenNet defaults to ``"7net-0"``. Multi-fidelity models also require ``modal``.
+   - MACE uses the default of ``mace_mp()``. To select a size, for example, set
+     ``pretrained = "small"``.
+   - CHGNet uses the default of ``CHGNet.load()``. Examples include ``"0.3.0"`` and ``"r2scan"``.
+
+-  ``modal`` (Only for ``type = "sevennet"``)
+
+   **Format :** str
+
+   **Description :**
+   Select the fidelity of a multi-fidelity SevenNet model by its exact label.
+   For example, ``"7net-mf-0"`` accepts ``"PBE"`` or ``"R2SCAN"``.
+   This also works with local checkpoints. Omit it for single-fidelity models.
+
+-  ``checkpoint`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+
+   **Format :** str
+
+   **Description :**
+   Path to a local model file in the selected solver's format. Set ``use_pretrained = false``
+   and omit ``pretrained``. Relative paths start in the directory where you launch abICS.
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "mace"
+      use_pretrained = false
+      checkpoint = "./models/my_model.model"
+
+   This selects a single file. For active learning with ``abics_train`` or multiple
+   input directories, omit ``checkpoint`` so that each solver reads the current
+   model in its own ``base_input_dir``. The filenames are ``deployed.pth`` (SevenNet),
+   ``deployed.model`` (MACE), and ``deployed.pth.tar`` (CHGNet).
 
 -  ``relax`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
 

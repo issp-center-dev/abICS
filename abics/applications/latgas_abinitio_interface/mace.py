@@ -51,6 +51,7 @@ class MaceSolver(SolverBase):
     def __init__(
         self, ignore_species, use_pretrained, relax, fmax, device,
         relax_cell=False, max_steps=500, optimizer="BFGS", optimizer_options=None,
+        pretrained=None, checkpoint=None,
     ):
         """
         Initialize the solver.
@@ -63,6 +64,7 @@ class MaceSolver(SolverBase):
             ignore_species, use_pretrained, relax, fmax, device,
             relax_cell=relax_cell, max_steps=max_steps,
             optimizer=optimizer, optimizer_options=optimizer_options,
+            pretrained=pretrained, checkpoint=checkpoint,
         )
         self.output = MaceSolver.Output()
 
@@ -111,6 +113,8 @@ class MaceSolver(SolverBase):
             max_steps=500,
             optimizer="BFGS",
             optimizer_options=None,
+            pretrained=None,
+            checkpoint=None,
         ):
             self.ignore_species = ignore_species
             self.use_pretrained = use_pretrained
@@ -121,7 +125,8 @@ class MaceSolver(SolverBase):
             self.optimizer = optimizer
             self.optimizer_options = {} if optimizer_options is None else optimizer_options
             self.device = device
-            # self.st = Structure()
+            self.pretrained = pretrained
+            self.checkpoint = checkpoint
 
         def from_directory(self, base_input_dir):
             """
@@ -132,11 +137,15 @@ class MaceSolver(SolverBase):
                 Path to the directory including base input files.
             """
             self.base_input_dir = base_input_dir
-            if not self.use_pretrained:
-                self.model = os.path.join(base_input_dir, "deployed.model")
-                self.calculator = MACECalculator(model_paths=self.model, device=self.device, default_dtype="float64")
+            if self.use_pretrained:
+                self.calculator = mace_mp(
+                    model=self.pretrained, device=self.device, default_dtype="float64"
+                )
             else:
-                self.calculator = mace_mp(device=self.device, default_dtype="float64")
+                self.model = self.checkpoint or os.path.join(base_input_dir, "deployed.model")
+                self.calculator = MACECalculator(
+                    model_paths=[self.model], device=self.device, default_dtype="float64"
+                )
 
         def update_info_by_structure(self, structure):
             """
@@ -166,7 +175,9 @@ class MaceSolver(SolverBase):
             workdir : str
                 Path to working directory.
             """
-            if not os.path.exists(output_dir):
+            if self.checkpoint is not None:
+                os.makedirs(output_dir, exist_ok=True)
+            elif not os.path.exists(output_dir):
                 import shutil
 
                 shutil.copytree(self.base_input_dir, output_dir)
@@ -230,4 +241,5 @@ class MaceSolver(SolverBase):
             params.fmax, params.device,
             relax_cell=params.relax_cell, max_steps=params.max_steps,
             optimizer=params.optimizer, optimizer_options=params.optimizer_options,
+            pretrained=params.pretrained, checkpoint=params.checkpoint,
         )

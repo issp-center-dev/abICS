@@ -353,8 +353,16 @@ To use a pretrained model, set the ``[sampling.solver]`` section as follows.
    type = 'sevennet'
    perturb = 0.0
 
-The pretrained model can be selected with ``pretrained`` (default: ``'7net-0'``);
-see the SevenNet documentation for the available model names.
+SevenNet uses ``"7net-0"`` by default. Use ``pretrained`` to select a different model.
+For a multi-fidelity model, use ``modal`` to choose the reference method.
+For example, add these lines to ``[sampling.solver]`` to predict PBE energies.
+
+.. code-block:: toml
+
+   pretrained = "7net-mf-0"
+   modal = "PBE"
+
+To predict r²SCAN energies with the same model, set ``modal = "R2SCAN"``.
 
 By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
@@ -513,8 +521,9 @@ To use a pretrained model, set the ``[sampling.solver]`` section as follows.
    type = 'mace'
    perturb = 0.0
 
-In this case the MACE-MP foundation model (the default model of ``mace_mp``) is used.
-The model is downloaded on first use.
+This uses the default model from ``mace_mp()``. To select the small MACE-MP model,
+add ``pretrained = "small"`` to ``[sampling.solver]``.
+MACE downloads the selected model on first use if needed.
 
 By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
@@ -606,7 +615,8 @@ To use a pretrained model, set the ``[sampling.solver]`` section as follows.
    type = 'chgnet'
    perturb = 0.0
 
-In this case the pretrained model shipped with CHGNet (the model loaded by ``CHGNet.load()``) is used.
+This uses the default model from ``CHGNet.load()``. To select the model fine-tuned
+on r²SCAN data, add ``pretrained = "r2scan"`` to ``[sampling.solver]``.
 
 By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
