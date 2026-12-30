@@ -130,6 +130,8 @@ class CHGNetTrainer(TrainerBase):
         yaml_file = os.path.join(train_inputdir, "input.yaml")
         with open(yaml_file, "r") as f:
             self.chgnet_params.update(yaml.safe_load(f))
+        if not isinstance(self.chgnet_params["finetuning"], bool):
+            raise ValueError("finetuning must be a boolean")
         self.chgnet_params.setdefault("fit_atomref", not self.chgnet_params["finetuning"])
         if not isinstance(self.chgnet_params["fit_atomref"], bool):
             raise ValueError("fit_atomref must be a boolean")

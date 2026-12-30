@@ -19,6 +19,13 @@ relax = false
 perturb = 0.0
 seed = 31415
 
+[[observer.solver]]
+name = "observer_energy"
+type = "chgnet"
+base_input_dir = "./observer-only"
+relax = false
+perturb = 0.0
+
 [config]
 unitcell = [[8.1135997772, 0.0000000000, 0.0000000000],
             [0.0000000000, 8.1135997772, 0.0000000000],

@@ -141,6 +141,13 @@ class TestCHGNetTrainer(unittest.TestCase):
                     expected[0, 12] -= 0.3
                 torch.testing.assert_close(weights, expected, rtol=0, atol=2e-6)
 
+    def test_finetuning_requires_boolean(self):
+        for value in ("false", "true", 0, 1, None):
+            with self.subTest(value=value):
+                self.config["finetuning"] = value
+                with self.assertRaisesRegex(ValueError, "finetuning must be a boolean"):
+                    self.generate()
+
     def test_fit_atomref_requires_boolean(self):
         self.config["fit_atomref"] = "False"
         with self.assertRaisesRegex(ValueError, "fit_atomref"):

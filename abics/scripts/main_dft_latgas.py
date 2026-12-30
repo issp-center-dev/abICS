@@ -303,13 +303,6 @@ def main_dft_latgas(params_root: MutableMapping):
 
     ALrun = exists_on_all_nodes(commAll, "ALloop.progress")
 
-    # Even pretrained solvers copy the base input directory into each working directory.
-    if dftparams.use_pretrained and dftparams.solver.lower() in (
-        "sevennet", "mace", "chgnet"
-    ):
-        for directory in dftparams.base_input_dir:
-            makedirs_on_all_nodes(commAll, directory, exist_ok=True)
-
     # Active learning mode
     if ALrun:
         logger.info(f"-Running in active learning mode.")
@@ -330,6 +323,15 @@ def main_dft_latgas(params_root: MutableMapping):
                 os.chdir("MC{}".format(i - 1))
                 MCid = i - 1
             else:
+                # Pretrained models need a base directory only for the MC backup.
+                if (
+                    dftparams.use_tmpdir
+                    and dftparams.use_pretrained
+                    and dftparams.solver.lower() in ("sevennet", "mace", "chgnet")
+                ):
+                    for directory in dftparams.base_input_dir:
+                        makedirs_on_all_nodes(commAll, directory, exist_ok=True)
+
                 # Make new directory and perform sampling there
                 if commAll.Get_rank() == 0:
                     logger.info(f"--MC sampling will be run in MC{i}")

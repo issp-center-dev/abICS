@@ -179,7 +179,7 @@ class CHGNetSolver(SolverBase):
             output_dir : str
                 Path to working directory.
             """
-            if self.checkpoint is not None:
+            if self.use_pretrained or self.checkpoint is not None:
                 os.makedirs(output_dir, exist_ok=True)
             elif not os.path.exists(output_dir):
                 import shutil

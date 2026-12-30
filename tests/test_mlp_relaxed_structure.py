@@ -90,6 +90,23 @@ class TestModelSelection(unittest.TestCase):
                         args = module.MACECalculator.call_args.kwargs
                         self.assertEqual(args["model_paths"], ["/cached/model"])
 
+    def test_pretrained_model_ignores_base_input_directory(self):
+        for name, solver in solvers(use_pretrained=True):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp) / "base"
+                solver.input.base_input_dir = str(base)
+                output = Path(tmp) / "work"
+                solver.input.write_input(output)
+                self.assertTrue(output.is_dir())
+                self.assertFalse(base.exists())
+
+                base.mkdir()
+                (base / "unrelated").write_text("other solver")
+                other = Path(tmp) / "other"
+                solver.input.write_input(other)
+                self.assertTrue(other.is_dir())
+                self.assertFalse((other / "unrelated").exists())
+
     def test_local_models(self):
         filenames = {
             "sevennet": "deployed.pth", "mace": "deployed.model", "chgnet": "deployed.pth.tar"

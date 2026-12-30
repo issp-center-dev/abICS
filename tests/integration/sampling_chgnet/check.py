@@ -14,4 +14,12 @@ energy = obs[:, 3]
 assert np.all(np.isfinite(energy)), "non-finite energies in obs.dat"
 assert np.all(energy < 0.0), "expected negative total energies for MgAl2O4"
 
+# Both solvers evaluate the same unperturbed structures with the same model.
+assert not os.path.exists("baseinput")
+assert not os.path.exists("observer-only")
+np.testing.assert_allclose(obs[:, 4], energy, rtol=1e-6)
+expected = np.loadtxt("energy.dat")[:, :2]
+for path in ("sampling_observer_energy.dat", "observer_energy.dat"):
+    np.testing.assert_allclose(np.loadtxt(path)[:, :2], expected, rtol=1e-6)
+
 print("OK")
