@@ -51,7 +51,7 @@ class SevennetSolver(SolverBase):
     def __init__(
         self, ignore_species, use_pretrained, relax, fmax, device, pretrained,
         relax_cell=False, max_steps=500, optimizer="BFGS", optimizer_options=None,
-        checkpoint=None, modal=None,
+        checkpoint=None, modal=None, relaxation_stages=None,
     ):
         """
         Initialize the solver.
@@ -64,6 +64,7 @@ class SevennetSolver(SolverBase):
             ignore_species, use_pretrained, relax, fmax, device, pretrained,
             relax_cell=relax_cell, max_steps=max_steps,
             optimizer=optimizer, optimizer_options=optimizer_options,
+            relaxation_stages=relaxation_stages,
             checkpoint=checkpoint, modal=modal,
         )
         self.output = SevennetSolver.Output()
@@ -116,11 +117,13 @@ class SevennetSolver(SolverBase):
             optimizer_options=None,
             checkpoint=None,
             modal=None,
+            relaxation_stages=None,
         ):
             self.ignore_species = ignore_species
             self.use_pretrained = use_pretrained
             self.relax = relax
             self.relax_cell = relax_cell
+            self.relaxation_stages = relaxation_stages
             self.fmax = fmax
             self.max_steps = max_steps
             self.optimizer = optimizer
@@ -239,5 +242,6 @@ class SevennetSolver(SolverBase):
             params.fmax, params.device, params.pretrained,
             relax_cell=params.relax_cell, max_steps=params.max_steps,
             optimizer=params.optimizer, optimizer_options=params.optimizer_options,
+            relaxation_stages=params.relaxation_stages,
             checkpoint=params.checkpoint, modal=params.modal,
         )

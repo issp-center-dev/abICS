@@ -368,8 +368,8 @@ SevenNetでは、モデルを学習してからサンプリングを行う事以
 デフォルトでは BFGS 法を使い、力のしきい値 (``fmax``) を 0.02 eV/Å、ステップ数の上限 (``max_steps``) を 500 とします。
 最適化手法とその設定は ``optimizer`` と ``optimizer_options`` で変更できます。
 構造最適化を省くには ``relax = false`` を指定します。
+FIRE 法の後に BFGS 法を実行する例は :doc:`../inputfiles/parameter_solver` の ``relaxation_stages`` を参照してください。
 GPU を利用する場合は ``device = 'cuda'`` を指定してください。
-各パラメータの詳細は :doc:`../inputfiles/parameter_solver` を参照してください。
 
 サンプリングの方法については、aenetと同様です。
 
@@ -532,6 +532,7 @@ MACEでは、モデルを学習してからサンプリングを行う事以外�
 デフォルトでは BFGS 法を使い、力のしきい値 (``fmax``) を 0.02 eV/Å、ステップ数の上限 (``max_steps``) を 500 とします。
 最適化手法とその設定は ``optimizer`` と ``optimizer_options`` で変更できます。
 構造最適化を省くには ``relax = false`` を指定します。
+FIRE 法の後に BFGS 法を実行する例は :doc:`../inputfiles/parameter_solver` の ``relaxation_stages`` を参照してください。
 
 サンプリングの方法については、aenetと同様です。
 
@@ -626,6 +627,7 @@ r²SCAN のデータで追加学習したモデルを選ぶには、``[sampling.
 デフォルトでは BFGS 法を使い、力のしきい値 (``fmax``) を 0.02 eV/Å、ステップ数の上限 (``max_steps``) を 500 とします。
 最適化手法とその設定は ``optimizer`` と ``optimizer_options`` で変更できます。
 構造最適化を省くには ``relax = false`` を指定します。
+FIRE 法の後に BFGS 法を実行する例は :doc:`../inputfiles/parameter_solver` の ``relaxation_stages`` を参照してください。
 
 サンプリングの方法については、aenetと同様です。
 

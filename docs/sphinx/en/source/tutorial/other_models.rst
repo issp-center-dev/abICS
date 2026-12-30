@@ -369,8 +369,8 @@ To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampl
 By default, BFGS has up to 500 steps (``max_steps``) to reach a force threshold of
 0.02 eV/Å (``fmax``). Use ``optimizer`` and ``optimizer_options`` to change the algorithm
 and its settings, or set ``relax = false`` to skip relaxation.
+To run FIRE followed by BFGS, see the ``relaxation_stages`` example in :doc:`../inputfiles/parameter_solver`.
 To run on a GPU, set ``device = 'cuda'``.
-See :doc:`../inputfiles/parameter_solver` for details of these parameters.
 
 The sampling procedure is the same as for aenet.
 
@@ -530,8 +530,8 @@ To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampl
 By default, BFGS has up to 500 steps (``max_steps``) to reach a force threshold of
 0.02 eV/Å (``fmax``). Use ``optimizer`` and ``optimizer_options`` to change the algorithm
 and its settings, or set ``relax = false`` to skip relaxation.
+To run FIRE followed by BFGS, see the ``relaxation_stages`` example in :doc:`../inputfiles/parameter_solver`.
 To run on a GPU, set ``device = 'cuda'``.
-See :doc:`../inputfiles/parameter_solver` for details of these parameters.
 
 The sampling procedure is the same as for aenet.
 
@@ -623,8 +623,8 @@ To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampl
 By default, BFGS has up to 500 steps (``max_steps``) to reach a force threshold of
 0.02 eV/Å (``fmax``). Use ``optimizer`` and ``optimizer_options`` to change the algorithm
 and its settings, or set ``relax = false`` to skip relaxation.
+To run FIRE followed by BFGS, see the ``relaxation_stages`` example in :doc:`../inputfiles/parameter_solver`.
 To run on a GPU, set ``device = 'cuda'``.
-See :doc:`../inputfiles/parameter_solver` for details of these parameters.
 
 The sampling procedure is the same as for aenet.
 

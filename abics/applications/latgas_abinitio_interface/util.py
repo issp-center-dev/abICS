@@ -180,12 +180,18 @@ def relax_ase_atoms(atoms, settings, name: str) -> Structure:
         target = FrechetCellFilter(atoms)
 
     optimizers = {"BFGS": BFGS, "LBFGS": LBFGS, "FIRE": FIRE}
-    optimizer = optimizers[settings.optimizer](target, **settings.optimizer_options)
-    if not optimizer.run(fmax=settings.fmax, steps=settings.max_steps):
-        raise RuntimeError(
-            f"{name} relaxation did not converge with {settings.optimizer} "
-            f"(max_steps={settings.max_steps}, fmax={settings.fmax} eV/Å)"
-        )
+    # Reuse the calculator and constrained geometry, but start each optimizer
+    # with fresh state. A preliminary stage may exhaust its step budget.
+    stages = settings.relaxation_stages or (settings,)
+    for index, stage in enumerate(stages, start=1):
+        optimizer = optimizers[stage.optimizer](target, **stage.optimizer_options)
+        converged = optimizer.run(fmax=stage.fmax, steps=stage.max_steps)
+        if not converged and index == len(stages):
+            where = f" in stage {index}" if len(stages) > 1 else ""
+            raise RuntimeError(
+                f"{name} relaxation did not converge{where} with {stage.optimizer} "
+                f"(max_steps={stage.max_steps}, fmax={stage.fmax} eV/Å)"
+            )
 
     # Set the lattice first so Cartesian positions refer to the optimized cell.
     relaxed = structure.copy()

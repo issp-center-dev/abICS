@@ -231,8 +231,8 @@
    **形式 :** 正の整数
 
    **説明 :**
-   各構造の最適化におけるステップ数の上限です (デフォルトは 500).
-   上限までに収束しなかった場合, 未収束のエネルギーを使わないように,
+   各段階の最適化におけるステップ数の上限です (デフォルトは 500).
+   最終段階で上限までに収束しなかった場合, 未収束のエネルギーを使わないように,
    abICS はエラーを出してサンプリングを停止します.
    モンテカルロ法のステップ数とは独立に設定できます.
 
@@ -269,6 +269,47 @@
       max_steps = 500
       optimizer = "FIRE"
       optimizer_options = { maxstep = 0.1, dt = 0.05 }
+
+-  ``relaxation_stages`` (``[sampling.solver]`` の SevenNet, MACE, CHGNet のみ)
+
+   **形式 :** 1 個以上の TOML テーブルの配列
+
+   **説明 :**
+   各配置の構造最適化を複数の段階に分けるには, 実行する順に
+   ``[[sampling.solver.relaxation_stages]]`` を 1 段階につき一つ記述します.
+   次の例では, まず FIRE 法で初期構造に働く大きな力を小さくし, 続いて BFGS 法で
+   より厳しい収束条件まで最適化します. どちらの段階でも原子位置とセルを最適化します.
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "sevennet"
+      relax = true
+      relax_cell = true
+
+      [[sampling.solver.relaxation_stages]]
+      optimizer = "FIRE"
+      fmax = 0.2
+      max_steps = 200
+
+      [[sampling.solver.relaxation_stages]]
+      optimizer = "BFGS"
+      fmax = 0.04
+      max_steps = 1000
+
+   FIRE 法で 200 ステップ以内に収束しなくても, その時点の原子位置とセルを引き継いで
+   BFGS 法を開始します. 最適化アルゴリズムは段階ごとに初期化し, モデル, 原子の移動制限,
+   ``relax_cell`` の設定は全段階で共通です. 収束が必須なのは最終段階だけです.
+   エネルギーや力の計算でエラーが発生した場合は, どの段階でも計算を停止します.
+
+   共通の設定は最初の段階より前に記述してください. 段階を指定する場合,
+   ``optimizer``, ``fmax``, ``max_steps``, ``optimizer_options`` は各段階のテーブルにのみ記述します.
+   各段階で省略した項目には 1 段階の場合と同じデフォルト値を使います.
+   例えば, FIRE 法の初期時間刻みを変更するには, 最初の段階のテーブルに
+   ``optimizer_options = { dt = 0.05 }`` を追加します.
+
+   段階の指定を省略すると, ``[sampling.solver]`` の設定で 1 段階の最適化を行います.
+   ``relax = false`` の場合はすべての段階を省略します.
 
 -  ``device`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
 

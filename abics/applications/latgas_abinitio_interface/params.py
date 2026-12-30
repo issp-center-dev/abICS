@@ -16,8 +16,48 @@
 
 import math
 import os
+from dataclasses import dataclass, field, fields
 
 from ...util import expand_path, expand_cmd_path
+
+
+@dataclass
+class RelaxationStage:
+    """Settings for one ASE optimizer run."""
+
+    optimizer: str = "BFGS"
+    fmax: float = 0.02
+    max_steps: int = 500
+    optimizer_options: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        def positive(value):
+            return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+        if not positive(self.fmax):
+            raise ValueError("fmax must be a positive finite number")
+        if type(self.max_steps) is not int or self.max_steps < 1:
+            raise ValueError("max_steps must be a positive integer")
+
+        # Limit options to numerical controls. File and restart settings would
+        # otherwise be shared across independent relaxations and MPI ranks.
+        allowed = {
+            "BFGS": ("maxstep", "alpha"),
+            "LBFGS": ("maxstep", "alpha", "memory", "damping"),
+            "FIRE": ("maxstep", "dt", "dtmax"),
+        }
+        if not isinstance(self.optimizer, str) or self.optimizer.upper() not in allowed:
+            raise ValueError("optimizer must be BFGS, LBFGS or FIRE")
+        self.optimizer = self.optimizer.upper()
+        if not isinstance(self.optimizer_options, dict):
+            raise ValueError("optimizer_options must be a TOML table")
+        for key, value in self.optimizer_options.items():
+            if key not in allowed[self.optimizer]:
+                raise ValueError(f"Unsupported {self.optimizer} optimizer option: {key}")
+            if key == "memory" and type(value) is not int:
+                raise ValueError("LBFGS memory must be a positive integer")
+            if not positive(value):
+                raise ValueError(f"{key} must be a positive finite number")
 
 
 class DFTParams:
@@ -37,10 +77,11 @@ class DFTParams:
         self.use_pretrained = True
         self.relax = True
         self.relax_cell = False
-        self.fmax = 0.02
-        self.max_steps = 500
-        self.optimizer = "BFGS"
+        self.fmax = RelaxationStage.fmax
+        self.max_steps = RelaxationStage.max_steps
+        self.optimizer = RelaxationStage.optimizer
         self.optimizer_options = {}
+        self.relaxation_stages = None
         self.device = "cpu"
         self.pretrained = None
         self.checkpoint = None
@@ -93,7 +134,7 @@ class DFTParams:
         if params.solver.lower() in ("sevennet", "mace", "chgnet"):
             params._read_model_settings(d)
             if params.relax:
-                params._validate_relaxation()
+                params._read_relaxation(d)
         params.device = d.get("device", "cpu")
         params.properties = d
 
@@ -123,34 +164,40 @@ class DFTParams:
                 raise ValueError("modal is only supported by SevenNet")
             self.modal = d["modal"]
 
-    def _validate_relaxation(self):
-        def positive(value):
-            return type(value) in (int, float) and math.isfinite(value) and value > 0
+    def _read_relaxation(self, d):
+        if "relaxation_stages" not in d:
+            # Preserve the single-stage interface, including case normalization.
+            stage = RelaxationStage(
+                optimizer=self.optimizer,
+                fmax=self.fmax,
+                max_steps=self.max_steps,
+                optimizer_options=self.optimizer_options,
+            )
+            self.optimizer = stage.optimizer
+            return
 
-        if not positive(self.fmax):
-            raise ValueError("fmax must be a positive finite number")
-        if type(self.max_steps) is not int or self.max_steps < 1:
-            raise ValueError("max_steps must be a positive integer")
-
-        # Limit options to numerical controls. File and restart settings would
-        # otherwise be shared across independent relaxations and MPI ranks.
-        allowed = {
-            "BFGS": ("maxstep", "alpha"),
-            "LBFGS": ("maxstep", "alpha", "memory", "damping"),
-            "FIRE": ("maxstep", "dt", "dtmax"),
-        }
-        if not isinstance(self.optimizer, str) or self.optimizer.upper() not in allowed:
-            raise ValueError("optimizer must be BFGS, LBFGS or FIRE")
-        self.optimizer = self.optimizer.upper()
-        if not isinstance(self.optimizer_options, dict):
-            raise ValueError("optimizer_options must be a TOML table")
-        for key, value in self.optimizer_options.items():
-            if key not in allowed[self.optimizer]:
-                raise ValueError(f"Unsupported {self.optimizer} optimizer option: {key}")
-            if key == "memory" and type(value) is not int:
-                raise ValueError("LBFGS memory must be a positive integer")
-            if not positive(value):
-                raise ValueError(f"{key} must be a positive finite number")
+        keys = {item.name for item in fields(RelaxationStage)}
+        mixed = keys.intersection(d)
+        if mixed:
+            raise ValueError(
+                f"Move {', '.join(sorted(mixed))} into the relaxation_stages tables"
+            )
+        stages = d["relaxation_stages"]
+        if not isinstance(stages, list) or not stages:
+            raise ValueError("relaxation_stages must be a nonempty array of tables")
+        self.relaxation_stages = []
+        for index, options in enumerate(stages, start=1):
+            if not isinstance(options, dict):
+                raise ValueError(f"Relaxation stage {index} must be a table")
+            unknown = options.keys() - keys
+            if unknown:
+                raise ValueError(
+                    f"Unknown setting in relaxation stage {index}: {', '.join(sorted(unknown))}"
+                )
+            try:
+                self.relaxation_stages.append(RelaxationStage(**options))
+            except ValueError as exc:
+                raise ValueError(f"Relaxation stage {index}: {exc}") from exc
 
     @classmethod
     def from_toml(cls, f):

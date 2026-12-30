@@ -176,9 +176,9 @@ Keywords
    **Format :** positive integer
 
    **Description :**
-   Maximum number of optimizer steps per structure (default 500).
-   If the structure has not converged by the last step, abICS raises an error
-   and stops sampling to avoid using an unconverged energy.
+   Maximum number of steps per optimizer run (default 500).
+   If the final stage reaches this limit without converging, abICS stops
+   sampling to avoid using an unconverged energy.
    This limit is independent of the number of Monte Carlo steps.
 
 -  ``optimizer`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
@@ -213,6 +213,47 @@ Keywords
       max_steps = 500
       optimizer = "FIRE"
       optimizer_options = { maxstep = 0.1, dt = 0.05 }
+
+-  ``relaxation_stages`` (SevenNet, MACE, and CHGNet in ``[sampling.solver]``)
+
+   **Format :** nonempty array of TOML tables
+
+   **Description :**
+   To relax each configuration in several stages, add one
+   ``[[sampling.solver.relaxation_stages]]`` table per stage, in execution order.
+   The example below uses FIRE to reduce large initial forces, then BFGS to
+   refine the structure. Both stages optimize the atomic positions and cell.
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "sevennet"
+      relax = true
+      relax_cell = true
+
+      [[sampling.solver.relaxation_stages]]
+      optimizer = "FIRE"
+      fmax = 0.2
+      max_steps = 200
+
+      [[sampling.solver.relaxation_stages]]
+      optimizer = "BFGS"
+      fmax = 0.04
+      max_steps = 1000
+
+   BFGS starts from the positions and cell reached by FIRE, even if FIRE takes
+   all 200 steps without converging. Each stage starts a fresh optimizer and
+   reuses the same model, constraints, and ``relax_cell`` setting.
+   Only the final stage must converge. Calculator errors stop the run at any stage.
+
+   Put all shared settings before the first stage. When using stages, specify
+   ``optimizer``, ``fmax``, ``max_steps``, and ``optimizer_options`` only inside
+   the stage tables. Each stage uses the single-stage defaults for omitted
+   settings. For example, to change the initial FIRE time step, add
+   ``optimizer_options = { dt = 0.05 }`` to the first stage.
+
+   Omit the stage tables to use the single-stage settings in ``[sampling.solver]``.
+   Setting ``relax = false`` skips all stages.
 
 -  ``device`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
 

@@ -1,5 +1,6 @@
 """Test model selection and relaxation without loading ML models."""
 import importlib.util
+import io
 import sys
 import tempfile
 import warnings
@@ -264,6 +265,89 @@ class TestRelaxedStructure(unittest.TestCase):
                     optimizer.return_value.run.assert_called_once_with(fmax=0.03, steps=7)
                     self.assertFalse(hasattr(solver.output, "ene"))
 
+    def test_stages_share_geometry_and_keep_optimizer_options_separate(self):
+        from ase.filters import FrechetCellFilter
+
+        stages = [
+            {
+                "optimizer": "fire", "max_steps": 1, "fmax": 0.2,
+                "optimizer_options": {"dt": 0.05},
+            },
+            {"optimizer": "LBFGS", "optimizer_options": {"memory": 8}},
+            {"optimizer": "BFGS", "max_steps": 1000, "fmax": 0.04},
+        ]
+        for name, solver in solvers(relax_cell=True, relaxation_stages=stages):
+            with self.subTest(name=name), patch("ase.optimize.FIRE") as fire, patch(
+                "ase.optimize.LBFGS"
+            ) as lbfgs, patch("ase.optimize.BFGS") as bfgs:
+                solver.input.update_info_by_structure(self.initial)
+
+                def first_step(fmax, steps):
+                    target = fire.call_args.args[0]
+                    self.assertIsInstance(target, FrechetCellFilter)
+                    atoms = target.atoms
+                    atoms.set_cell(atoms.cell.array * 1.1, scale_atoms=True)
+                    atoms.set_positions(atoms.positions + 0.2)
+                    return False  # Hand off the current structure at the step limit.
+
+                fire.return_value.run.side_effect = first_step
+                lbfgs.return_value.run.return_value = True
+                bfgs.return_value.run.return_value = True
+                with self.assertWarnsRegex(UserWarning, "relax_cell"):
+                    solver.calculate_energy(None, ".")
+                target = fire.call_args.args[0]
+                self.assertIs(target.atoms.calc, solver.input.calculator)
+                fire.assert_called_once_with(target, dt=0.05)
+                lbfgs.assert_called_once_with(target, memory=8)
+                bfgs.assert_called_once_with(target)
+                fire.return_value.run.assert_called_once_with(fmax=0.2, steps=1)
+                lbfgs.return_value.run.assert_called_once_with(fmax=0.02, steps=500)
+                bfgs.return_value.run.assert_called_once_with(fmax=0.04, steps=1000)
+                final = solver.output.st
+                np.testing.assert_allclose(final.lattice.matrix, self.initial.lattice.matrix * 1.1)
+                np.testing.assert_allclose(
+                    final.cart_coords, self.initial.cart_coords * 1.1 + 0.2 * self.movable
+                )
+                self.assertAlmostEqual(solver.output.ene, target.atoms.get_potential_energy())
+
+    def test_repeated_optimizer_starts_fresh(self):
+        stages = [{"max_steps": 1}, {"max_steps": 10}]
+        for name, solver in solvers(relaxation_stages=stages):
+            with self.subTest(name=name), patch("ase.optimize.BFGS") as bfgs:
+                solver.input.update_info_by_structure(self.initial)
+                first, last = MagicMock(), MagicMock()
+                first.run.return_value = False
+                last.run.return_value = True
+                bfgs.side_effect = [first, last]
+                solver.calculate_energy(None, ".")
+                first.run.assert_called_once_with(fmax=0.02, steps=1)
+                last.run.assert_called_once_with(fmax=0.02, steps=10)
+                self.assertIs(bfgs.call_args_list[0].args[0], bfgs.call_args_list[1].args[0])
+
+    def test_final_stage_must_converge(self):
+        stages = [
+            {"optimizer": "FIRE", "fmax": 10.0},
+            {"optimizer": "BFGS", "fmax": 1e-8, "max_steps": 1},
+        ]
+        for name, solver in solvers(relaxation_stages=stages):
+            with self.subTest(name=name):
+                solver.input.update_info_by_structure(self.initial)
+                with self.assertRaisesRegex(RuntimeError, "did not converge in stage 2 with BFGS"):
+                    solver.calculate_energy(None, ".")
+                self.assertFalse(hasattr(solver.output, "ene"))
+
+    def test_intermediate_optimizer_errors_propagate(self):
+        stages = [{"optimizer": "FIRE"}, {"optimizer": "BFGS"}]
+        for name, solver in solvers(relaxation_stages=stages):
+            with self.subTest(name=name), patch("ase.optimize.FIRE") as fire, patch(
+                "ase.optimize.BFGS"
+            ) as bfgs:
+                solver.input.update_info_by_structure(self.initial)
+                fire.return_value.run.side_effect = RuntimeError("calculator failed")
+                with self.assertRaisesRegex(RuntimeError, "calculator failed"):
+                    solver.calculate_energy(None, ".")
+                bfgs.assert_not_called()
+
     def test_real_ase_step_limit(self):
         for name, solver in solvers(max_steps=1, fmax=1e-8):
             with self.subTest(name=name):
@@ -281,6 +365,42 @@ class TestRelaxedStructure(unittest.TestCase):
 
 
 class TestRelaxationParams(unittest.TestCase):
+    def test_relaxation_stages_from_toml(self):
+        params = DFTParams.from_toml(io.StringIO("""
+            [sampling.solver]
+            type = "sevennet"
+            relax_cell = true
+
+            [[sampling.solver.relaxation_stages]]
+            optimizer = "fire"
+            optimizer_options = { dt = 0.05 }
+
+            [[sampling.solver.relaxation_stages]]
+            fmax = 0.04
+        """))
+        first, last = params.relaxation_stages
+        self.assertTrue(params.relax_cell)
+        self.assertEqual((first.optimizer, first.optimizer_options), ("FIRE", {"dt": 0.05}))
+        self.assertEqual((last.optimizer, last.optimizer_options, last.fmax), ("BFGS", {}, 0.04))
+
+    def test_invalid_stages(self):
+        for stages in (
+            [], {}, "FIRE", [1], [{"relax_cell": True}], [{"max_step": 1}],
+            [{"optimizer": "unknown"}], [{}, {"max_steps": 0}],
+            [{"optimizer": "BFGS", "optimizer_options": {"dt": 0.05}}],
+        ):
+            with self.subTest(stages=stages), self.assertRaisesRegex(ValueError, "stage"):
+                DFTParams.from_dict({"type": "mace", "relaxation_stages": stages})
+        for key in ("optimizer", "optimizer_options", "fmax", "max_steps"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                DFTParams.from_dict({"type": "chgnet", "relaxation_stages": [{}], key: 1})
+
+    def test_stages_ignored_for_static_calculations(self):
+        params = DFTParams.from_dict({
+            "type": "sevennet", "relax": False, "relaxation_stages": [{"optimizer": "FIRE"}]
+        })
+        self.assertIsNone(params.relaxation_stages)
+
     def test_invalid_settings(self):
         for options in (
             {"optimizer": "unknown"},
