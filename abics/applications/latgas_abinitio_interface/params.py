@@ -35,6 +35,7 @@ class DFTParams:
         self.use_tmpdir = False
         self.use_pretrained = True
         self.relax = True
+        self.relax_cell = False
         self.fmax = 0.1
         self.device = "cpu"
         self.pretrained = None
@@ -81,6 +82,7 @@ class DFTParams:
         params.use_tmpdir = d.get("use_tmpdir", True)
         params.use_pretrained = d.get("use_pretrained", True)
         params.relax = d.get("relax", True)
+        params.relax_cell = d.get("relax_cell", False)
         params.fmax = d.get("fmax", 0.1)
         params.device = d.get("device", "cpu")
         params.properties = d

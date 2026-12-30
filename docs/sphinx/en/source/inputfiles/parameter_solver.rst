@@ -106,14 +106,34 @@ Keywords
    **Format :** bool
 
    **Description :**
-   If ``true``, relax the atomic positions with the BFGS method before evaluating the energy. The default value is true.
+   By default (``true``), BFGS optimizes the atomic positions before energy evaluation.
+   The ``relaxation`` flags in ``config.base_structure`` and ``config.defect_structure.groups``
+   specify which Cartesian components can move. For example, with a fixed cell,
+   ``[true, false, true]`` allows motion along x and z while keeping y fixed.
+   Set ``relax = false`` to skip both atomic and cell relaxation.
+
+-  ``relax_cell`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+
+   **Format :** bool
+
+   **Description :**
+   By default (``false``), the cell stays fixed. Set ``relax_cell = true`` to optimize
+   the cell shape and volume along with the atomic positions. This requires a model
+   that can calculate stress. The solver ignores this option when ``relax = false``.
+
+   If any atomic coordinate is fixed, abICS warns and continues the cell relaxation.
+   Fully fixed atoms retain their fractional coordinates as the cell deforms,
+   so their Cartesian positions can change. This also affects partially fixed atoms.
+   Keep ``relax_cell = false`` to preserve fixed Cartesian coordinates.
 
 -  ``fmax`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
 
    **Format :** float
 
    **Description :**
-   Convergence threshold of the structure relaxation: the maximum force on any atom (eV/Å). Used only when ``relax = true``. The default value is 0.1.
+   Maximum force threshold for BFGS convergence (default 0.1 eV/Å).
+   With ``relax_cell = true``, this also applies to the cell forces derived from stress.
+   Used only when ``relax = true``.
 
 -  ``device`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
 

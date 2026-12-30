@@ -15,6 +15,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
+import warnings
+
+import numpy as np
 from pymatgen.core import Structure
 
 
@@ -118,3 +121,58 @@ def structure_from_XSF(input_string: str):
 
     s = Structure(lattice, species, coords, coords_are_cartesian=True)
     return s
+
+
+def apply_relaxation_constraints(atoms, structure: Structure, relax_cell: bool) -> None:
+    """Apply the abICS Cartesian relaxation flags to the corresponding ASE atoms."""
+    from ase.constraints import FixAtoms, FixCartesian
+
+    if "seldyn" not in structure.site_properties:
+        return
+    movable = np.asarray(structure.site_properties["seldyn"], dtype=bool)
+    if movable.shape != (len(atoms), 3):
+        raise ValueError("Expected three relaxation flags per atom")
+    if movable.all():
+        return
+
+    if relax_cell:
+        warnings.warn(
+            "relax_cell = true with fixed atomic coordinates. Fixed atoms move "
+            "with the cell, so even constrained Cartesian coordinates may change. "
+            "Set relax_cell = false to keep them fixed.",
+            UserWarning,
+            stacklevel=2,
+        )
+
+    # True means movable in abICS and fixed in ASE.
+    fixed = ~movable
+    constraints = list(atoms.constraints)
+    if fixed.all(axis=1).any():
+        constraints.append(FixAtoms(mask=fixed.all(axis=1)))
+    for i in np.flatnonzero(fixed.any(axis=1) & movable.any(axis=1)):
+        constraints.append(FixCartesian(int(i), mask=fixed[i]))
+    atoms.set_constraint(constraints)
+
+
+def relax_ase_atoms(
+    atoms, structure: Structure, fmax: float, relax_cell: bool, name: str
+) -> Structure:
+    """Optimize positions and optionally the cell for the MACE and SevenNet solvers."""
+    from ase.optimize import BFGS
+
+    apply_relaxation_constraints(atoms, structure, relax_cell)
+    target = atoms
+    if relax_cell:
+        from ase.filters import FrechetCellFilter
+
+        target = FrechetCellFilter(atoms)
+    if not BFGS(target).run(fmax=fmax):
+        raise RuntimeError(f"{name} relaxation did not converge")
+
+    # Set the lattice first so Cartesian positions refer to the optimized cell.
+    relaxed = structure.copy()
+    if relax_cell:
+        relaxed.lattice = atoms.get_cell().array
+    for site, position in zip(relaxed, atoms.get_positions()):
+        site.coords = position
+    return relaxed

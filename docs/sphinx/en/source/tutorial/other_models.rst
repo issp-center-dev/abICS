@@ -355,7 +355,10 @@ To use a pretrained model, set the ``[sampling.solver]`` section as follows.
 
 The pretrained model can be selected with ``pretrained`` (default: ``'7net-0'``);
 see the SevenNet documentation for the available model names.
-Each configuration is relaxed before its energy is evaluated by default (controlled by ``relax`` and ``fmax``).
+
+By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
+To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
+Use ``fmax`` to adjust the force threshold or ``relax = false`` to skip relaxation.
 To run on a GPU, set ``device = 'cuda'``.
 See :doc:`../inputfiles/parameter_solver` for details of these parameters.
 
@@ -510,7 +513,10 @@ To use a pretrained model, set the ``[sampling.solver]`` section as follows.
 
 In this case the MACE-MP foundation model (the default model of ``mace_mp``) is used.
 The model is downloaded on first use.
-Each configuration is relaxed before its energy is evaluated by default (controlled by ``relax`` and ``fmax``).
+
+By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
+To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
+Use ``fmax`` to adjust the force threshold or ``relax = false`` to skip relaxation.
 To run on a GPU, set ``device = 'cuda'``.
 See :doc:`../inputfiles/parameter_solver` for details of these parameters.
 
@@ -597,7 +603,10 @@ To use a pretrained model, set the ``[sampling.solver]`` section as follows.
    perturb = 0.0
 
 In this case the pretrained model shipped with CHGNet (the model loaded by ``CHGNet.load()``) is used.
-Each configuration is relaxed before its energy is evaluated by default (controlled by ``relax`` and ``fmax``).
+
+By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
+To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
+Use ``fmax`` to adjust the force threshold or ``relax = false`` to skip relaxation.
 To run on a GPU, set ``device = 'cuda'``.
 See :doc:`../inputfiles/parameter_solver` for details of these parameters.
 

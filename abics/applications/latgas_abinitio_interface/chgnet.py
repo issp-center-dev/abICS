@@ -26,11 +26,13 @@ from __future__ import annotations
 import os.path
 from collections import namedtuple
 from pymatgen.core import Structure
+from pymatgen.io.ase import AseAtomsAdaptor
 from chgnet.model.model import CHGNet
 from chgnet.model import StructOptimizer
 
 from .base_solver import SolverBase, register_solver
 from .params import ALParams, DFTParams
+from .util import apply_relaxation_constraints
 
 class CHGNetSolver(SolverBase):
     """
@@ -46,7 +48,9 @@ class CHGNetSolver(SolverBase):
         Output manager
     """
 
-    def __init__(self, ignore_species, use_pretrained, relax, fmax, device):
+    def __init__(
+        self, ignore_species, use_pretrained, relax, fmax, device, relax_cell=False
+    ):
         """
         Initialize the solver.
 
@@ -54,7 +58,9 @@ class CHGNetSolver(SolverBase):
 
         super(CHGNetSolver, self).__init__("")
         self.path_to_solver = self.calculate_energy
-        self.input = CHGNetSolver.Input(ignore_species, use_pretrained, relax, fmax, device)
+        self.input = CHGNetSolver.Input(
+            ignore_species, use_pretrained, relax, fmax, device, relax_cell=relax_cell
+        )
         self.output = CHGNetSolver.Output()
 
     def name(self):
@@ -64,10 +70,17 @@ class CHGNetSolver(SolverBase):
         st = self.input.st
 
         if self.input.relax:
-            result = self.input.calculator.relax(atoms=st, fmax=self.input.fmax)
+            atoms = AseAtomsAdaptor.get_atoms(st)
+            apply_relaxation_constraints(atoms, st, self.input.relax_cell)
+            result = self.input.calculator.relax(
+                atoms=atoms, fmax=self.input.fmax, relax_cell=self.input.relax_cell
+            )
             # Get predicted energy
             ene = result["trajectory"].energies[-1]
             st = result["final_structure"]
+            # CHGNet replaces site properties when it assigns magnetic moments.
+            if "seldyn" in self.input.st.site_properties:
+                st.add_site_property("seldyn", self.input.st.site_properties["seldyn"])
         else:
             comp = st.composition.as_dict()
             num_atoms = sum([comp[key] for key in comp.keys()])
@@ -88,10 +101,19 @@ class CHGNetSolver(SolverBase):
 
         st: Structure
 
-        def __init__(self, ignore_species=None, use_pretrained=True, relax=True, fmax=0.1, device="cpu"):
+        def __init__(
+            self,
+            ignore_species=None,
+            use_pretrained=True,
+            relax=True,
+            fmax=0.1,
+            device="cpu",
+            relax_cell=False,
+        ):
             self.ignore_species = ignore_species
             self.use_pretrained = use_pretrained
             self.relax = relax
+            self.relax_cell = relax_cell
             self.fmax = fmax
             self.device = device
             # self.st = Structure()
@@ -211,4 +233,6 @@ class CHGNetSolver(SolverBase):
         relax = params.relax
         fmax = params.fmax
         device = params.device
-        return cls(ignore_species, use_pretrained, relax, fmax, device)
+        return cls(
+            ignore_species, use_pretrained, relax, fmax, device, relax_cell=params.relax_cell
+        )

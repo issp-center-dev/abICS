@@ -27,11 +27,11 @@ import os.path
 from collections import namedtuple
 from pymatgen.core import Structure
 from ase import Atoms
-from ase.optimize import BFGS
 from sevenn.sevennet_calculator import SevenNetCalculator
 
 from .base_solver import SolverBase, register_solver
 from .params import ALParams, DFTParams
+from .util import relax_ase_atoms
 
 
 class SevennetSolver(SolverBase):
@@ -48,7 +48,9 @@ class SevennetSolver(SolverBase):
         Output manager
     """
 
-    def __init__(self, ignore_species, use_pretrained, relax, fmax, device, pretrained):
+    def __init__(
+        self, ignore_species, use_pretrained, relax, fmax, device, pretrained, relax_cell=False
+    ):
         """
         Initialize the solver.
 
@@ -56,7 +58,9 @@ class SevennetSolver(SolverBase):
 
         super(SevennetSolver, self).__init__("")
         self.path_to_solver = self.calculate_energy
-        self.input = SevennetSolver.Input(ignore_species, use_pretrained, relax, fmax, device, pretrained)
+        self.input = SevennetSolver.Input(
+            ignore_species, use_pretrained, relax, fmax, device, pretrained, relax_cell=relax_cell
+        )
         self.output = SevennetSolver.Output()
 
     def name(self):
@@ -73,14 +77,9 @@ class SevennetSolver(SolverBase):
         atoms.calc = self.input.calculator
 
         if self.input.relax:
-            opt = BFGS(atoms)
-            if not opt.run(fmax=self.input.fmax):
-                raise RuntimeError(f"{self.name()} relaxation did not converge")
-            # The energy below belongs to the optimized ASE atoms, not the
-            # unrelaxed input Structure. BFGS here changes positions, not cell.
-            st = st.copy()
-            for i, displacement in enumerate(atoms.get_positions() - st.cart_coords):
-                st.translate_sites(i, displacement, frac_coords=False, to_unit_cell=False)
+            st = relax_ase_atoms(
+                atoms, st, self.input.fmax, self.input.relax_cell, self.name()
+            )
 
         # Get predicted energy
         ene = atoms.get_total_energy()
@@ -100,10 +99,20 @@ class SevennetSolver(SolverBase):
 
         st: Structure
 
-        def __init__(self, ignore_species=None, use_pretrained=False, relax=False, fmax=0.1, device="cpu", pretrained="7net-0"):
+        def __init__(
+            self,
+            ignore_species=None,
+            use_pretrained=False,
+            relax=False,
+            fmax=0.1,
+            device="cpu",
+            pretrained="7net-0",
+            relax_cell=False,
+        ):
             self.ignore_species = ignore_species
             self.use_pretrained = use_pretrained
             self.relax = relax
+            self.relax_cell = relax_cell
             self.fmax = fmax
             self.device = device
             self.pretrained = pretrained
@@ -216,4 +225,6 @@ class SevennetSolver(SolverBase):
         fmax = params.fmax
         device = params.device
         pretrained = params.pretrained
-        return cls(ignore_species, use_pretrained, relax, fmax, device, pretrained)
+        return cls(
+            ignore_species, use_pretrained, relax, fmax, device, pretrained, relax_cell=params.relax_cell
+        )
