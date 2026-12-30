@@ -165,6 +165,95 @@ direct
 </li>
 </ul>
 </section>
+<section id="abics-mlref">
+<h2><span class="section-number">6.11. </span>能動学習（ <code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code> ）の出力ファイル<a class="headerlink" href="#abics-mlref" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code> は <span class="math notranslate nohighlight">\(n\)</span> 回目の能動学習ステップの入出力を <code class="docutils literal notranslate"><span class="pre">ALn</span></code> ディレクトリ（ <code class="docutils literal notranslate"><span class="pre">AL0</span></code>, <code class="docutils literal notranslate"><span class="pre">AL1</span></code>, ...）に出力します。
+<code class="docutils literal notranslate"><span class="pre">AL0</span></code> はランダムに生成した配置、 <code class="docutils literal notranslate"><span class="pre">AL1</span></code> 以降は直前のモンテカルロ計算 <code class="docutils literal notranslate"><span class="pre">MC(n-1)</span></code> から取り出した配置に対応します。
+<code class="docutils literal notranslate"><span class="pre">RANK</span></code> は <code class="docutils literal notranslate"><span class="pre">[mlref]</span></code> セクションの <code class="docutils literal notranslate"><span class="pre">nreplicas</span></code> で指定したレプリカ番号です。</p>
+<section id="alloop-progress">
+<h3><span class="section-number">6.11.1. </span><code class="docutils literal notranslate"><span class="pre">ALloop.progress</span></code><a class="headerlink" href="#alloop-progress" title="Link to this heading">¶</a></h3>
+<p>能動学習ループの進行状況。
+<code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code> 、 <code class="docutils literal notranslate"><span class="pre">abics_train</span></code> 、 <code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code> が各ステップの完了時に
+<code class="docutils literal notranslate"><span class="pre">AL0</span></code> 、 <code class="docutils literal notranslate"><span class="pre">train</span></code> 、 <code class="docutils literal notranslate"><span class="pre">MC0</span></code> 、 <code class="docutils literal notranslate"><span class="pre">AL1</span></code> 、 ... を順に追記し、次に実行するべきプログラムの判定に用います。</p>
+</section>
+<section id="rundirs-txt">
+<h3><span class="section-number">6.11.2. </span><code class="docutils literal notranslate"><span class="pre">rundirs.txt</span></code><a class="headerlink" href="#rundirs-txt" title="Link to this heading">¶</a></h3>
+<p>第一原理計算ソルバーを実行するべき入力ディレクトリ（ <code class="docutils literal notranslate"><span class="pre">ALn/RANK/inputXX/baseinputK</span></code> ）の一覧。
+<code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code> が入力ファイルを生成するたびに書き直されます。</p>
+</section>
+<section id="aln-rank-inputxx">
+<h3><span class="section-number">6.11.3. </span><code class="docutils literal notranslate"><span class="pre">ALn/RANK/inputXX/</span></code><a class="headerlink" href="#aln-rank-inputxx" title="Link to this heading">¶</a></h3>
+<p>配置 <code class="docutils literal notranslate"><span class="pre">XX</span></code> に対するソルバーの入出力。
+<code class="docutils literal notranslate"><span class="pre">XX</span></code> は、 <code class="docutils literal notranslate"><span class="pre">AL0</span></code> では通し番号、 <code class="docutils literal notranslate"><span class="pre">AL1</span></code> 以降では取り出し元のモンテカルロ計算のサンプル番号
+（ <code class="docutils literal notranslate"><span class="pre">MC(n-1)/RANK/structure.XX.vasp</span></code> に対応）です。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">initial.vasp</span></code>: 摂動（ <code class="docutils literal notranslate"><span class="pre">[mlref.solver]</span></code> の <code class="docutils literal notranslate"><span class="pre">perturb</span></code> ）を加える前の原子配置</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">baseinputK/</span></code>: 第 <code class="docutils literal notranslate"><span class="pre">K</span></code> 段のソルバーの入力ファイルと出力ファイル（ <code class="docutils literal notranslate"><span class="pre">[mlref.solver]</span></code> の <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> に複数のディレクトリを指定した場合、段ごとに作られます）</p></li>
+</ul>
+</section>
+<section id="aln-rank-structure-xx-vasp">
+<h3><span class="section-number">6.11.4. </span><code class="docutils literal notranslate"><span class="pre">ALn/RANK/structure.XX.vasp</span></code><a class="headerlink" href="#aln-rank-structure-xx-vasp" title="Link to this heading">¶</a></h3>
+<p>ソルバーの計算（構造最適化）後の原子配置。 <code class="docutils literal notranslate"><span class="pre">abics_train</span></code> の訓練データとなります。</p>
+</section>
+<section id="aln-rank-energy-corr-dat">
+<h3><span class="section-number">6.11.5. </span><code class="docutils literal notranslate"><span class="pre">ALn/RANK/energy_corr.dat</span></code><a class="headerlink" href="#aln-rank-energy-corr-dat" title="Link to this heading">¶</a></h3>
+<p>取り出した配置ごとの、機械学習モデルによる予測エネルギーと第一原理計算ソルバーによる参照エネルギー（電子ボルト単位、スーパーセルあたり）。
+機械学習モデルの精度を確認するための出力で、横軸を参照エネルギー、縦軸を予測エネルギーにして散布図を描くと、
+対角線からのずれとして精度を見ることができます。</p>
+<ul class="simple">
+<li><p>1列目は機械学習モデルによる予測エネルギー（モンテカルロ計算時の値）。 <code class="docutils literal notranslate"><span class="pre">AL0</span></code> ではモデルがまだ存在しないので <code class="docutils literal notranslate"><span class="pre">NaN</span></code></p></li>
+<li><p>2列目はソルバーによる参照エネルギー</p></li>
+<li><p>3列目は配置の番号 <code class="docutils literal notranslate"><span class="pre">XX</span></code></p></li>
+</ul>
+<p>例:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>-93.40812444 -93.1635694601349 0
+-93.48409204 -93.32726602032281 8
+-93.7486019 -93.81712285031085 17
+</pre></div>
+</div>
+</section>
+<section id="aln-rank-relax-max-dat">
+<h3><span class="section-number">6.11.6. </span><code class="docutils literal notranslate"><span class="pre">ALn/RANK/relax_max.dat</span></code><a class="headerlink" href="#aln-rank-relax-max-dat" title="Link to this heading">¶</a></h3>
+<p>（ <code class="docutils literal notranslate"><span class="pre">AL1</span></code> 以降）配置ごとの、 <code class="docutils literal notranslate"><span class="pre">initial.vasp</span></code> からソルバー計算後の構造までの原子変位の最大値。
+1列目は最大変位を示した原子の番号、2列目はその変位（オングストローム単位）です。
+摂動 <code class="docutils literal notranslate"><span class="pre">perturb</span></code> の分も含まれます。</p>
+</section>
+<section id="aln-convergence-dat">
+<h3><span class="section-number">6.11.7. </span><code class="docutils literal notranslate"><span class="pre">ALn/convergence.dat</span></code><a class="headerlink" href="#aln-convergence-dat" title="Link to this heading">¶</a></h3>
+<p>（ <code class="docutils literal notranslate"><span class="pre">AL1</span></code> 以降）そのステップでの機械学習モデルの誤差統計。
+<code class="docutils literal notranslate"><span class="pre">energy_corr.dat</span></code> の 2 列の差をレプリカごと、および全レプリカをまとめて集計したものです。
+同じ表が <code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code> のログにも出力されます。
+能動学習ループを続けるかどうかの判断材料として使えます。</p>
+<ul class="simple">
+<li><p>1列目はレプリカ番号（最終行の <code class="docutils literal notranslate"><span class="pre">all</span></code> は全レプリカ）</p></li>
+<li><p>2列目は集計した配置数</p></li>
+<li><p>3列目は二乗平均平方根誤差（RMSE）</p></li>
+<li><p>4列目は平均絶対誤差（MAE）</p></li>
+<li><p>5列目は絶対誤差の最大値</p></li>
+<li><p>6列目は最大誤差を与えた配置の番号 <code class="docutils literal notranslate"><span class="pre">XX</span></code></p></li>
+</ul>
+<p>誤差の単位はエネルギーと同じ（スーパーセルあたりの電子ボルト）です。</p>
+<p>例:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span># AL1: errors of the model energies against the reference solver
+# (per supercell, in the units of energy_corr.dat)
+# replica  n  rmse  mae  max_error  max_error_sample
+0  10  0.256721  0.210012  0.465759  61
+1  10  0.213205  0.140375  0.513428  0
+all  20  0.235968  0.175193  0.513428  0
+</pre></div>
+</div>
+</section>
+<section id="aln-parity-png">
+<h3><span class="section-number">6.11.8. </span><code class="docutils literal notranslate"><span class="pre">ALn/parity.png</span></code><a class="headerlink" href="#aln-parity-png" title="Link to this heading">¶</a></h3>
+<p>（ <code class="docutils literal notranslate"><span class="pre">AL1</span></code> 以降、matplotlib がインストールされている場合のみ）
+<code class="docutils literal notranslate"><span class="pre">energy_corr.dat</span></code> のパリティプロット。横軸が参照エネルギー、縦軸が機械学習モデルの予測エネルギーで、
+レプリカごとに色分けし、対角線を目安として描きます。</p>
+</section>
+<section id="aln-baseinput-progress">
+<h3><span class="section-number">6.11.9. </span><code class="docutils literal notranslate"><span class="pre">ALn/baseinput.progress</span></code><a class="headerlink" href="#aln-baseinput-progress" title="Link to this heading">¶</a></h3>
+<p>（ <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> を複数指定した場合）完了したソルバー計算の段の番号。</p>
+</section>
+</section>
 </section>
 
 
@@ -201,6 +290,7 @@ direct
 <li class="toctree-l2"><a class="reference internal" href="#rank-acceptance-ratio-dat">6.8. <code class="docutils literal notranslate"><span class="pre">RANK/acceptance_ratio.dat</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#logz-dat">6.9. <code class="docutils literal notranslate"><span class="pre">logZ.dat</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#name-dat">6.10. <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.dat</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#abics-mlref">6.11. 能動学習（ <code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code> ）の出力ファイル</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../tools/index.html">7. 付属ツール</a></li>

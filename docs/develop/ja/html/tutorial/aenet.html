@@ -232,7 +232,9 @@ $ st2abics st2abics_MgAl2O4.toml MgAl2O4.vasp &gt; input.toml
 <h3>aenet用の入力ファイル<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h3>
 <p>aenet用の入力ファイルを <code class="docutils literal notranslate"><span class="pre">[train]</span></code> セクションの <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> で
 設定したディレクトリ内の <code class="docutils literal notranslate"><span class="pre">generate</span></code> 、 <code class="docutils literal notranslate"><span class="pre">train</span></code> 、および <code class="docutils literal notranslate"><span class="pre">predict</span></code>
-ディレクトリに設置します。</p>
+ディレクトリに設置します。
+以下で説明する入力ファイル一式の雛形は、付属ツール <code class="docutils literal notranslate"><span class="pre">abics_gen_aenet_input</span></code> で
+abICS 入力ファイルから生成することもできます（ <a class="reference internal" href="../tools/tools_gen_aenet_input.html"><span class="doc">abics_gen_aenet_input</span></a> 参照）。</p>
 <section id="generate">
 <h4>generate<a class="headerlink" href="#generate" title="Link to this heading">¶</a></h4>
 <p>aenetでは、訓練用の原子配置とエネルギーのデータを、原子環境記述子とエネルギーの関係に変換した中間バイナリフォーマットにまとめてから訓練を行います。
@@ -485,6 +487,9 @@ VASPのPOSCARファイル形式で記載された各ステップごとの原子�
 そこで、モンテカルロで推定された構造に対して、再度第一原理計算でエネルギーを計算し再学習させます。
 このステップを繰り返すことで、全温度領域での精度を高めることが期待されます。</p>
 <p>このプロセスは、 <code class="docutils literal notranslate"><span class="pre">AL.sh</span></code> と <code class="docutils literal notranslate"><span class="pre">MC.sh</span></code> を順番に繰り返すことで計算できます。
+2 回目以降のステップでは、 <code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code> がサンプリングされた配置に対するニューラルネットワークポテンシャルと第一原理計算のエネルギーの誤差
+（レプリカごとおよび全体の RMSE、MAE、最大誤差）を <code class="docutils literal notranslate"><span class="pre">ALxx/convergence.dat</span></code> に出力します（エネルギーの対そのものは <code class="docutils literal notranslate"><span class="pre">ALxx/RANK/energy_corr.dat</span></code> にあります）。
+ループを続けるかどうかの判断に利用してください。
 実際に下図に反転率(DOI)を計算した結果を掲載します。
 この例では、最初の一回目の結果がMC0、その後MC1, MC2, ..., MC5と5回実行させています。
 最初の一回目が他のものとかなりずれていることから、精度が出ていないことが見てとれます。

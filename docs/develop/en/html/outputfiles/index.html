@@ -163,6 +163,94 @@ They are included in the number of trials and are never accepted.</p>
 </li>
 </ul>
 </section>
+<section id="output-files-of-active-learning-abics-mlref">
+<h2><span class="section-number">6.11. </span>Output files of active learning (<code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code>)<a class="headerlink" href="#output-files-of-active-learning-abics-mlref" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code> writes the input and output of the <span class="math notranslate nohighlight">\(n\)</span>-th active-learning step to the directory <code class="docutils literal notranslate"><span class="pre">ALn</span></code> (<code class="docutils literal notranslate"><span class="pre">AL0</span></code>, <code class="docutils literal notranslate"><span class="pre">AL1</span></code>, …).
+<code class="docutils literal notranslate"><span class="pre">AL0</span></code> holds randomly generated configurations; <code class="docutils literal notranslate"><span class="pre">AL1</span></code> and later hold configurations taken from the preceding Monte Carlo run <code class="docutils literal notranslate"><span class="pre">MC(n-1)</span></code>.
+<code class="docutils literal notranslate"><span class="pre">RANK</span></code> is the index of the replica given by <code class="docutils literal notranslate"><span class="pre">nreplicas</span></code> in the <code class="docutils literal notranslate"><span class="pre">[mlref]</span></code> section.</p>
+<section id="alloop-progress">
+<h3><span class="section-number">6.11.1. </span><code class="docutils literal notranslate"><span class="pre">ALloop.progress</span></code><a class="headerlink" href="#alloop-progress" title="Link to this heading">¶</a></h3>
+<p>Progress of the active-learning loop.
+<code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code>, <code class="docutils literal notranslate"><span class="pre">abics_train</span></code> and <code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code> append <code class="docutils literal notranslate"><span class="pre">AL0</span></code>, <code class="docutils literal notranslate"><span class="pre">train</span></code>, <code class="docutils literal notranslate"><span class="pre">MC0</span></code>, <code class="docutils literal notranslate"><span class="pre">AL1</span></code>, … when they finish a step,
+and use it to decide which program should run next.</p>
+</section>
+<section id="rundirs-txt">
+<h3><span class="section-number">6.11.2. </span><code class="docutils literal notranslate"><span class="pre">rundirs.txt</span></code><a class="headerlink" href="#rundirs-txt" title="Link to this heading">¶</a></h3>
+<p>List of the input directories (<code class="docutils literal notranslate"><span class="pre">ALn/RANK/inputXX/baseinputK</span></code>) in which the first-principles solver has to be run.
+It is rewritten every time <code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code> generates input files.</p>
+</section>
+<section id="aln-rank-inputxx">
+<h3><span class="section-number">6.11.3. </span><code class="docutils literal notranslate"><span class="pre">ALn/RANK/inputXX/</span></code><a class="headerlink" href="#aln-rank-inputxx" title="Link to this heading">¶</a></h3>
+<p>Input and output of the solver for configuration <code class="docutils literal notranslate"><span class="pre">XX</span></code>.
+In <code class="docutils literal notranslate"><span class="pre">AL0</span></code>, <code class="docutils literal notranslate"><span class="pre">XX</span></code> is a running number; in <code class="docutils literal notranslate"><span class="pre">AL1</span></code> and later it is the index of the sample of the Monte Carlo run
+the configuration was taken from (<code class="docutils literal notranslate"><span class="pre">MC(n-1)/RANK/structure.XX.vasp</span></code>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">initial.vasp</span></code>: the atomic configuration before the perturbation (<code class="docutils literal notranslate"><span class="pre">perturb</span></code> of <code class="docutils literal notranslate"><span class="pre">[mlref.solver]</span></code>) is applied</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">baseinputK/</span></code>: input and output files of the <code class="docutils literal notranslate"><span class="pre">K</span></code>-th stage of the solver (one directory per stage when several directories are given in <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> of <code class="docutils literal notranslate"><span class="pre">[mlref.solver]</span></code>)</p></li>
+</ul>
+</section>
+<section id="aln-rank-structure-xx-vasp">
+<h3><span class="section-number">6.11.4. </span><code class="docutils literal notranslate"><span class="pre">ALn/RANK/structure.XX.vasp</span></code><a class="headerlink" href="#aln-rank-structure-xx-vasp" title="Link to this heading">¶</a></h3>
+<p>The atomic configuration after the solver run (structure relaxation). These are the training data of <code class="docutils literal notranslate"><span class="pre">abics_train</span></code>.</p>
+</section>
+<section id="aln-rank-energy-corr-dat">
+<h3><span class="section-number">6.11.5. </span><code class="docutils literal notranslate"><span class="pre">ALn/RANK/energy_corr.dat</span></code><a class="headerlink" href="#aln-rank-energy-corr-dat" title="Link to this heading">¶</a></h3>
+<p>For each extracted configuration, the energy predicted by the machine-learning model and the reference energy of the first-principles solver (in eV per supercell).
+This file is meant for checking the accuracy of the model: a scatter plot of the predicted energy against the reference energy shows the accuracy as the deviation from the diagonal.</p>
+<ul class="simple">
+<li><p>The 1st column is the energy predicted by the model (the value during the Monte Carlo run). It is <code class="docutils literal notranslate"><span class="pre">NaN</span></code> in <code class="docutils literal notranslate"><span class="pre">AL0</span></code>, where no model exists yet.</p></li>
+<li><p>The 2nd column is the reference energy of the solver.</p></li>
+<li><p>The 3rd column is the index <code class="docutils literal notranslate"><span class="pre">XX</span></code> of the configuration.</p></li>
+</ul>
+<p>Example:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>-93.40812444 -93.1635694601349 0
+-93.48409204 -93.32726602032281 8
+-93.7486019 -93.81712285031085 17
+</pre></div>
+</div>
+</section>
+<section id="aln-rank-relax-max-dat">
+<h3><span class="section-number">6.11.6. </span><code class="docutils literal notranslate"><span class="pre">ALn/RANK/relax_max.dat</span></code><a class="headerlink" href="#aln-rank-relax-max-dat" title="Link to this heading">¶</a></h3>
+<p>(<code class="docutils literal notranslate"><span class="pre">AL1</span></code> and later) For each configuration, the largest displacement of an atom between <code class="docutils literal notranslate"><span class="pre">initial.vasp</span></code> and the structure after the solver run.
+The 1st column is the index of the atom with the largest displacement and the 2nd column is the displacement in Angstrom.
+The perturbation <code class="docutils literal notranslate"><span class="pre">perturb</span></code> is included.</p>
+</section>
+<section id="aln-convergence-dat">
+<h3><span class="section-number">6.11.7. </span><code class="docutils literal notranslate"><span class="pre">ALn/convergence.dat</span></code><a class="headerlink" href="#aln-convergence-dat" title="Link to this heading">¶</a></h3>
+<p>(<code class="docutils literal notranslate"><span class="pre">AL1</span></code> and later) Error statistics of the machine-learning model in this step:
+the differences of the two columns of <code class="docutils literal notranslate"><span class="pre">energy_corr.dat</span></code> summarised per replica and over all replicas.
+The same table is written to the log of <code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code>.
+It can be used to decide whether to continue the active-learning loop.</p>
+<ul class="simple">
+<li><p>The 1st column is the replica index (the last row, <code class="docutils literal notranslate"><span class="pre">all</span></code>, is over all replicas).</p></li>
+<li><p>The 2nd column is the number of configurations.</p></li>
+<li><p>The 3rd column is the root mean square error (RMSE).</p></li>
+<li><p>The 4th column is the mean absolute error (MAE).</p></li>
+<li><p>The 5th column is the largest absolute error.</p></li>
+<li><p>The 6th column is the index <code class="docutils literal notranslate"><span class="pre">XX</span></code> of the configuration with the largest error.</p></li>
+</ul>
+<p>The errors are in the units of the energies (eV per supercell).</p>
+<p>Example:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span># AL1: errors of the model energies against the reference solver
+# (per supercell, in the units of energy_corr.dat)
+# replica  n  rmse  mae  max_error  max_error_sample
+0  10  0.256721  0.210012  0.465759  61
+1  10  0.213205  0.140375  0.513428  0
+all  20  0.235968  0.175193  0.513428  0
+</pre></div>
+</div>
+</section>
+<section id="aln-parity-png">
+<h3><span class="section-number">6.11.8. </span><code class="docutils literal notranslate"><span class="pre">ALn/parity.png</span></code><a class="headerlink" href="#aln-parity-png" title="Link to this heading">¶</a></h3>
+<p>(<code class="docutils literal notranslate"><span class="pre">AL1</span></code> and later, only when matplotlib is installed)
+Parity plot of <code class="docutils literal notranslate"><span class="pre">energy_corr.dat</span></code>: the energy predicted by the machine-learning model against the reference energy,
+one colour per replica, with the diagonal as a guide.</p>
+</section>
+<section id="aln-baseinput-progress">
+<h3><span class="section-number">6.11.9. </span><code class="docutils literal notranslate"><span class="pre">ALn/baseinput.progress</span></code><a class="headerlink" href="#aln-baseinput-progress" title="Link to this heading">¶</a></h3>
+<p>(When several <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> are given) The indices of the solver stages that have been completed.</p>
+</section>
+</section>
 </section>
 
 
@@ -200,6 +288,7 @@ They are included in the number of trials and are never accepted.</p>
 <li class="toctree-l2"><a class="reference internal" href="#rank-acceptance-ratio-dat">6.8. <code class="docutils literal notranslate"><span class="pre">RANK/acceptance_ratio.dat</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#logz-dat">6.9. <code class="docutils literal notranslate"><span class="pre">logZ.dat</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#name-dat">6.10. <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.dat</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#output-files-of-active-learning-abics-mlref">6.11. Output files of active learning (<code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code>)</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../tools/index.html">7. Miscellaneous tools</a></li>

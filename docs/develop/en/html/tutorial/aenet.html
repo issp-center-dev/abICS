@@ -213,7 +213,9 @@ When a model is employed for the data generation in which some atomic species ar
 <section id="preparation-of-input-files-for-aenet">
 <h3>Preparation of input files for aenet<a class="headerlink" href="#preparation-of-input-files-for-aenet" title="Link to this heading">¶</a></h3>
 <p>Place the input files for aenet in the <code class="docutils literal notranslate"><span class="pre">generate</span></code>, <code class="docutils literal notranslate"><span class="pre">train</span></code>, and <code class="docutils literal notranslate"><span class="pre">predict</span></code> directories
-in the directory set in the <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> of the <code class="docutils literal notranslate"><span class="pre">[train]</span></code> section.</p>
+in the directory set in the <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> of the <code class="docutils literal notranslate"><span class="pre">[train]</span></code> section.
+A template of the set of input files described below can also be generated from the abICS input file
+with the tool <code class="docutils literal notranslate"><span class="pre">abics_gen_aenet_input</span></code> (see <a class="reference internal" href="../tools/tools_gen_aenet_input.html"><span class="doc">abics_gen_aenet_input</span></a>).</p>
 <section id="generate">
 <h4>generate<a class="headerlink" href="#generate" title="Link to this heading">¶</a></h4>
 <p>aenet compiles the atomic configuration and energy data for training into an intermediate binary format
@@ -455,6 +457,9 @@ For more details, please refer to the <a class="reference external" href="https:
 In the first step, we trained based on random configurations, thus the accuracy for low temperature structures is expected to be low.
 Here, by repeating the step of calculating the energy again by first-principles calculation for the structure estimated by Monte Carlo and relearning it, we expect to improve the accuracy in the whole temperature range.</p>
 <p>This process can be calculated by repeating <code class="docutils literal notranslate"><span class="pre">AL.sh</span></code> and <code class="docutils literal notranslate"><span class="pre">MC.sh</span></code> in turn.
+From the second step on, <code class="docutils literal notranslate"><span class="pre">abics_mlref</span></code> writes the errors of the neural network potential against the first-principles energies
+of the sampled configurations to <code class="docutils literal notranslate"><span class="pre">ALxx/convergence.dat</span></code> (RMSE, MAE and the largest error per replica and overall; the energy pairs
+themselves are in <code class="docutils literal notranslate"><span class="pre">ALxx/RANK/energy_corr.dat</span></code>), which helps to decide whether another round is needed.
 The actual result of the calculation of the inversion rate (DOI) is shown in the figure below.
 In this example, the first result is <code class="docutils literal notranslate"><span class="pre">MC0</span></code>, followed by <code class="docutils literal notranslate"><span class="pre">MC1</span></code>, <code class="docutils literal notranslate"><span class="pre">MC2</span></code>, and so on.
 The first run is quite different from the others, thus we can expect that it is not accurate.

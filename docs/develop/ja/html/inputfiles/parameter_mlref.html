@@ -79,6 +79,10 @@ ndata = 50
 </ul>
 </div></blockquote>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">seed</span></code></p>
+<p><strong>形式 :</strong> int型 (デフォルトは 0)</p>
+<p><strong>説明 :</strong> 乱数のシード. 正の値を指定すると, 初回の原子配置の生成, 原子座標の摂動(<code class="docutils literal notranslate"><span class="pre">perturb</span></code>), <code class="docutils literal notranslate"><span class="pre">sampler</span> <span class="pre">=</span> <span class="pre">&quot;random&quot;</span></code> のサンプリングが再現可能になります(レプリカごとに <code class="docutils literal notranslate"><span class="pre">seed</span> <span class="pre">+</span> <span class="pre">137</span> <span class="pre">*</span> <span class="pre">(レプリカ番号)</span></code> が用いられます). 0 の場合はシードを固定しません.</p>
+</li>
 </ul>
 </div></blockquote>
 </li>

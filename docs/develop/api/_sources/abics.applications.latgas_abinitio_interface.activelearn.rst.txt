@@ -1,0 +1,7 @@
+abics.applications.latgas\_abinitio\_interface.activelearn module
+=================================================================
+
+.. automodule:: abics.applications.latgas_abinitio_interface.activelearn
+   :members:
+   :undoc-members:
+   :show-inheritance:
