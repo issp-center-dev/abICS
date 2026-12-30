@@ -314,28 +314,52 @@ MLIP-3の実行ファイル ``mlp`` のパスを指定します。お使いの�
 
 モデル学習、サンプリングの方法に関してはaenetと同様です。
 
+.. _mlip-environments:
+
+SevenNet、MACE、CHGNet 用の Python 環境の準備
+------------------------------------------------------
+
+まず、使いたいモデルを一つ選びます。SevenNet 0.13.0 は ``e3nn>=0.5.0`` を、
+MACE 0.3.17 は ``e3nn==0.4.4`` を必要とします。
+両方を試す場合は、それぞれ別の Python 環境を用意してください。
+
+:doc:`../install/install` で MPI の準備を確認し、abICS のソースツリーの
+ルートディレクトリで、モデルごとに仮想環境を作成します。
+以下は Python 3.12 で SevenNet を使う例です。MACE または CHGNet を使う場合は、
+最初の 2 行の ``abics-sevennet`` を ``abics-mace`` または ``abics-chgnet`` に置き換えてください。
+
+.. code-block:: bash
+
+    $ python3.12 -m venv ~/abics-sevennet
+    $ source ~/abics-sevennet/bin/activate
+    $ python -m pip install .
+
+GPU を使う場合は、モデルのパッケージをインストールする前に、
+GPU とドライバーに対応した PyTorch をインストールしてください。
+`PyTorch のインストールガイド <https://pytorch.org/get-started/locally/>`_ と
+`過去のバージョンの一覧 <https://pytorch.org/get-started/previous-versions/>`_ を参照してください。
+以下の例の SevenNet と MACE は ``torch.jit.script`` に依存するため、``torch<2.16`` を使います。
+3 種類のモデルすべてについて、Python 3.12 と PyTorch 2.8.0 の組み合わせで動作を確認しています。
+
+次に、選んだモデルの節にあるインストールコマンドを実行します。
+学習とサンプリングには同じ環境を使ってください。
+新しいシェルを開いたときは、上記の ``source`` コマンドで再び環境を有効にします。
+
 SevenNetを利用したサンプリング
 ----------------------------------------------
 
 SevenNetのインストール
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``sevennet`` の利用には、 SevenNetのインストールが必要です。
-
-下記コマンドにてインストールします。
+:ref:`準備した仮想環境 <mlip-environments>` で、動作確認済みの SevenNet をインストールし、
+abICS からソルバーを読み込めることを確認します。
+デフォルトの学習済みモデル ``7net-0`` はパッケージに含まれています。
 
 .. code-block:: bash
 
-    $ python3 -m pip install sevenn
-
-.. note::
-
-   torch 2.16 では ``torch.jit.script`` が削除されましたが、SevenNet はインポート時にこれを利用するため、
-   現状では ``torch<2.16`` の環境が必要です。
-
-   .. code-block:: bash
-
-      $ python3 -m pip install "torch<2.16" sevenn
+    $ python -m pip install "torch<2.16" sevenn==0.13.0
+    $ python -m pip check
+    $ python -c "from abics.applications.latgas_abinitio_interface.sevennet import SevennetSolver"
 
 学習済みモデルの利用
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -492,22 +516,15 @@ MACEを利用したサンプリング
 MACEのインストール
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``mace`` の利用には、 MACE (PyPI パッケージ名 ``mace-torch``) のインストールが必要です。
-
-下記コマンドにてインストールします。
+:ref:`準備した仮想環境 <mlip-environments>` で、動作確認済みの MACE をインストールし、
+abICS からソルバーを読み込めることを確認します。
+PyPI でのパッケージ名は ``mace-torch`` です。
 
 .. code-block:: bash
 
-    $ python3 -m pip install mace-torch
-
-.. note::
-
-   torch 2.16 では ``torch.jit.script`` が削除されましたが、MACE が依存する e3nn はインポート時にこれを利用するため、
-   現状では ``torch<2.16`` の環境が必要です。
-
-   .. code-block:: bash
-
-      $ python3 -m pip install "torch<2.16" mace-torch
+    $ python -m pip install "torch<2.16" mace-torch==0.3.17
+    $ python -m pip check
+    $ python -c "from abics.applications.latgas_abinitio_interface.mace import MaceSolver"
 
 学習済みモデルの利用
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -608,13 +625,15 @@ CHGNetを利用したサンプリング
 CHGNetのインストール
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``chgnet`` の利用には、 CHGNetのインストールが必要です。
-
-下記コマンドにてインストールします。
+:ref:`準備した仮想環境 <mlip-environments>` で、動作確認済みの CHGNet をインストールし、
+abICS からソルバーを読み込めることを確認します。
+デフォルトの学習済みモデルはパッケージに含まれています。
 
 .. code-block:: bash
 
-    $ python3 -m pip install chgnet
+    $ python -m pip install chgnet==0.4.2
+    $ python -m pip check
+    $ python -c "from abics.applications.latgas_abinitio_interface.chgnet import CHGNetSolver"
 
 学習済みモデルの利用
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

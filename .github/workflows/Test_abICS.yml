@@ -17,7 +17,7 @@ jobs:
       matrix:
         python-version: ['3.9', '3.13']
         numpy-version: ['1.20.0', '1.26.4', 'latest']
-        testname: [Unit, Sampling, ActiveLearnAenet, ActiveLearnNequip, ActiveLearnMLIP-3, SamplingCHGNet, SamplingMace, SamplingSevenNet]
+        testname: [Unit, Sampling, ActiveLearnAenet, ActiveLearnNequip, ActiveLearnMLIP-3]
         exclude:
           - python-version: '3.13'
             numpy-version: '1.20.0'
@@ -33,18 +33,17 @@ jobs:
           # incompatible rewrite). See the nequip cap in pyproject.toml.
           - python-version: '3.13'
             testname: ActiveLearnNequip
-          # chgnet requires Python >=3.10, so the CHGNet pretrained smoke test
-          # runs only on Python 3.13. Unlike nequip, chgnet supports numpy 2.
-          - python-version: '3.9'
+        # Each MLIP gets its own environment. Installing abICS on Python 3.13
+        # upgrades NumPy 1.26.4, so a second job would test the same dependencies.
+        include:
+          - python-version: '3.13'
+            numpy-version: 'latest'
             testname: SamplingCHGNet
-          # The MACE pretrained smoke test runs only on Python 3.13 to keep the
-          # job light (mace-torch supports 3.9 too, but these new MLIP solvers
-          # are exercised on the numpy-2 / Python 3.13 target).
-          - python-version: '3.9'
+          - python-version: '3.13'
+            numpy-version: 'latest'
             testname: SamplingMace
-          # The SevenNet pretrained smoke test runs only on Python 3.13 (same
-          # rationale as MACE; sevenn supports numpy 2).
-          - python-version: '3.9'
+          - python-version: '3.13'
+            numpy-version: 'latest'
             testname: SamplingSevenNet
       fail-fast: false
 

@@ -318,26 +318,53 @@ Also, create the MLIP-3 input file ``input.almtp`` in the ``mlip_3_train_input/t
 
 The procedure of model learning and sampling is the same as aenet.
 
+.. _mlip-environments:
+
+Setting up Python for SevenNet, MACE or CHGNet
+----------------------------------------------
+
+Choose one model to start with. SevenNet 0.13.0 requires ``e3nn>=0.5.0``,
+while MACE 0.3.17 requires ``e3nn==0.4.4``. Use separate Python environments
+if you want to try both.
+
+First check the MPI requirements in :doc:`../install/install`. From the root
+of the abICS source tree, create an environment for your model. This example
+uses Python 3.12 and SevenNet. For MACE or CHGNet, replace ``abics-sevennet``
+with ``abics-mace`` or ``abics-chgnet`` in the first two commands.
+
+.. code-block:: bash
+
+    $ python3.12 -m venv ~/abics-sevennet
+    $ source ~/abics-sevennet/bin/activate
+    $ python -m pip install .
+
+For GPU runs, install a PyTorch build compatible with your GPU and driver
+before installing the model package. See the `PyTorch installation guide
+<https://pytorch.org/get-started/locally/>`_ and
+`previous versions <https://pytorch.org/get-started/previous-versions/>`_.
+The SevenNet and MACE examples below use ``torch<2.16`` because they
+depend on ``torch.jit.script``. We tested all three models with Python 3.12
+and PyTorch 2.8.0.
+
+Run the installation commands in the section for your chosen model.
+Use the same environment for training and sampling. In a new shell, run
+the ``source`` command again to activate it.
+
 Sampling with SevenNet
 ----------------------------------------------
 
 Installation of SevenNet
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-To use ``sevennet``, SevenNet must be installed.
+In the :ref:`environment you prepared <mlip-environments>`, install the tested
+version of SevenNet and check that abICS can load the solver.
+The package includes the default pretrained model, ``7net-0``.
 
 .. code-block:: bash
 
-    $ python3 -m pip install sevenn
-
-.. note::
-
-   torch 2.16 removed ``torch.jit.script``, which SevenNet still calls at import time,
-   so ``torch<2.16`` is currently required.
-
-   .. code-block:: bash
-
-      $ python3 -m pip install "torch<2.16" sevenn
+    $ python -m pip install "torch<2.16" sevenn==0.13.0
+    $ python -m pip check
+    $ python -c "from abics.applications.latgas_abinitio_interface.sevennet import SevennetSolver"
 
 Using a pretrained model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -492,20 +519,15 @@ Sampling with MACE
 Installation of MACE
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-To use ``mace``, MACE must be installed (the PyPI package name is ``mace-torch``).
+In the :ref:`environment you prepared <mlip-environments>`, install the tested
+version of MACE and check that abICS can load the solver.
+The package name on PyPI is ``mace-torch``.
 
 .. code-block:: bash
 
-    $ python3 -m pip install mace-torch
-
-.. note::
-
-   torch 2.16 removed ``torch.jit.script``, which e3nn (a MACE dependency) still calls at import time,
-   so ``torch<2.16`` is currently required.
-
-   .. code-block:: bash
-
-      $ python3 -m pip install "torch<2.16" mace-torch
+    $ python -m pip install "torch<2.16" mace-torch==0.3.17
+    $ python -m pip check
+    $ python -c "from abics.applications.latgas_abinitio_interface.mace import MaceSolver"
 
 Using a pretrained model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -608,11 +630,15 @@ Sampling with CHGNet
 Installation of CHGNet
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-To use ``chgnet``, CHGNet must be installed.
+In the :ref:`environment you prepared <mlip-environments>`, install the tested
+version of CHGNet and check that abICS can load the solver.
+The package includes the default pretrained model.
 
 .. code-block:: bash
 
-    $ python3 -m pip install chgnet
+    $ python -m pip install chgnet==0.4.2
+    $ python -m pip check
+    $ python -c "from abics.applications.latgas_abinitio_interface.chgnet import CHGNetSolver"
 
 Using a pretrained model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

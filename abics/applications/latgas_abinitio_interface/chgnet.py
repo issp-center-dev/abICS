@@ -1,7 +1,7 @@
 # ab-Initio Configuration Sampling tool kit (abICS)
 # Copyright (C) 2019- The University of Tokyo
 #
-# abICS wrapper of CHGNet
+# abICS wrapper for CHGNet
 # Yusuke Konishi (Academeia Co., Ltd.) 2025
 #
 # This program is free software: you can redistribute it and/or modify
@@ -18,7 +18,7 @@
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
 """
-energy calculator using chgnet python interface
+Energy evaluation and structural relaxation with CHGNet.
 """
 
 from __future__ import annotations
@@ -36,16 +36,16 @@ from .util import relax_ase_atoms
 
 class CHGNetSolver(SolverBase):
     """
-    Nequip solver
+    Evaluate a structure with a pretrained or locally trained CHGNet model.
 
     Attributes
     ----------
-    path_to_solver : str
-        Path to the solver
-    input : NequipSolver.Input
-        Input manager
-    output : NequipSolver.Output
-        Output manager
+    path_to_solver : callable
+        Python function used to evaluate the energy.
+    input : CHGNetSolver.Input
+        Model, structure and relaxation settings.
+    output : CHGNetSolver.Output
+        Energy and corresponding structure.
     """
 
     def __init__(
@@ -91,12 +91,12 @@ class CHGNetSolver(SolverBase):
 
     class Input(object):
         """
-        Input manager for Mock
+        Prepare the CHGNet model and input structure.
 
         Attributes
         ----------
         st : pymatgen.Structure
-            structure
+            Structure after removing any excluded species.
         """
 
         st: Structure
@@ -131,11 +131,12 @@ class CHGNetSolver(SolverBase):
 
         def from_directory(self, base_input_dir):
             """
+            Load the selected model or checkpoint.
 
             Parameters
             ----------
             base_input_dir : str
-                Path to the directory including base input files.
+                Directory containing the deployed model when no checkpoint path is given.
             """
             self.base_input_dir = base_input_dir
             if self.use_pretrained:
@@ -152,7 +153,7 @@ class CHGNetSolver(SolverBase):
 
         def update_info_by_structure(self, structure):
             """
-            Update information by structure file
+            Copy the structure and remove any species excluded from the model.
 
             Parameters
             ----------
@@ -171,11 +172,11 @@ class CHGNetSolver(SolverBase):
 
         def write_input(self, output_dir):
             """
-            Generate input files of the solver program.
+            Prepare the working directory, copying base inputs if needed.
 
             Parameters
             ----------
-            workdir : str
+            output_dir : str
                 Path to working directory.
             """
             if self.checkpoint is not None:
@@ -189,7 +190,7 @@ class CHGNetSolver(SolverBase):
 
         def cl_args(self, nprocs, nthreads, workdir):
             """
-            Generate command line argument of the solver program.
+            Return the arguments for the Python solver function.
 
             Parameters
             ----------
@@ -203,7 +204,7 @@ class CHGNetSolver(SolverBase):
             Returns
             -------
             args : list[str]
-                Arguments of command
+                Working directory passed to the solver.
             """
             return [workdir]
 
@@ -217,7 +218,7 @@ class CHGNetSolver(SolverBase):
 
         def get_results(self, workdir):
             """
-            Get energy and structure obtained by the solver program.
+            Return the energy and the structure at which it was evaluated.
 
             Parameters
             ----------
@@ -227,9 +228,7 @@ class CHGNetSolver(SolverBase):
             Returns
             -------
             phys : named_tuple("energy", "structure")
-                Total energy and atomic structure.
-                The energy is measured in the units of eV
-                and coodinates is measured in the units of Angstrom.
+                Total energy in eV and structure with coordinates in Å.
             """
             Phys = namedtuple("PhysVaules", ("energy", "structure"))
             return Phys(self.ene, self.st)
