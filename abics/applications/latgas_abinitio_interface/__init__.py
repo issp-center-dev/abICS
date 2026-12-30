@@ -29,6 +29,7 @@ register_solver("mlip_3", "MLIP3Solver", "abics.applications.latgas_abinitio_int
 register_solver("sevennet", "SevennetSolver", "abics.applications.latgas_abinitio_interface.sevennet")
 register_solver("mace", "MaceSolver", "abics.applications.latgas_abinitio_interface.mace")
 register_solver("chgnet", "CHGNetSolver", "abics.applications.latgas_abinitio_interface.chgnet")
+register_solver("orb", "OrbSolver", "abics.applications.latgas_abinitio_interface.orb")
 register_solver("User", "UserFunctionSolver", "abics.applications.latgas_abinitio_interface.user_function_solver")
 
 register_trainer("aenet", "AenetTrainer", "abics.applications.latgas_abinitio_interface.aenet_trainer")

@@ -45,6 +45,9 @@ jobs:
           - python-version: '3.13'
             numpy-version: 'latest'
             testname: SamplingSevenNet
+          - python-version: '3.11'
+            numpy-version: 'latest'
+            testname: SamplingOrb
       fail-fast: false
 
     steps:
@@ -97,6 +100,10 @@ jobs:
                          sh ./install_chgnet.sh
                          (cd ../../.. && python -m unittest tests.test_chgnet_trainer)
                          sh ./run.sh ;;
+        SamplingOrb ) cd tests/integration/sampling_orb
+                      python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+                      python -m pip install orb-models==0.5.5
+                      sh ./run.sh ;;
         SamplingMace ) cd tests/integration/sampling_mace
                        sh ./install_mace.sh
                        (cd ../../.. && OMP_NUM_THREADS=1 python -m unittest tests.test_mace_trainer)

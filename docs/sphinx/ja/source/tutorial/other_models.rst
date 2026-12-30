@@ -5,7 +5,7 @@
 *************************************
 
 abICSでは、機械学習モデルとして、aenet以外にも、
-NequIP, Allegro, MLIP-3, SevenNet, MACE, CHGNetを利用したサンプリングが可能となっています。
+NequIP, Allegro, MLIP-3, SevenNet, MACE, CHGNet, Orbを利用したサンプリングが可能となっています。
 本項では、それぞれのモデルの学習およびサンプリングの方法について説明します。
 各モデルの入力ファイル例 ( ``input-<モデル名>.toml`` と学習用の入力ディレクトリ) は
 ``examples/active_learning_qe/`` にあります。
@@ -663,6 +663,35 @@ FIRE 法の後に BFGS 法を実行する例は :doc:`../inputfiles/parameter_so
 必要に応じて学習条件を調整してください。その他の学習設定は MACE のドキュメントを参照してください。
 
 モデル学習、サンプリングの方法に関してはaenetと同様です。
+
+Orbを利用したサンプリング
+----------------------------------------------
+
+Python 3.10 以上の abICS 環境に ``orb-models`` をインストールします。
+以下は Orb v3 で構造を緩和せずにエネルギーを計算する例です。
+
+.. code-block:: bash
+
+    $ python -m pip install orb-models==0.5.5
+
+.. code-block:: toml
+
+    [sampling.solver]
+    type = "orb"
+    pretrained = "orb-v3-conservative-20-omat"
+    device = "cpu"
+    relax = false
+    perturb = 0.0
+
+ログインノードで ``abics_download_model input.toml`` を一度実行します。
+全ランクからキャッシュを参照できるよう、ダウンロード時と計算時に
+``CACHED_PATH_CACHE_ROOT`` に同じ共有ディレクトリを設定してください。
+GPU では ``device = "cuda"`` を指定します。原子位置の緩和には ``relax = true``、
+格子も緩和する場合はさらに ``relax_cell = true`` を指定します。
+
+周期系の Orb v2 または v3 (OMAT/MPA) のモデル名を指定できます。
+デフォルトと同じ構成のローカルの重みを使う場合は ``pretrained`` を省略し、
+``use_pretrained = false`` と ``checkpoint = "path/to/model.ckpt"`` を指定します。
 
 CHGNetを利用したサンプリング
 ----------------------------------------------

@@ -5,7 +5,7 @@ Sampling using other machine learning models
 ***********************************************
 
 In abICS, in addition to the aenet, it is possible to perform sampling using 
-other machine learning models such as NequIP, Allegro, MLIP-3, SevenNet, MACE, and CHGNet.
+other machine learning models such as NequIP, Allegro, MLIP-3, SevenNet, MACE, CHGNet, and Orb.
 This section explains how to train and sample using each model.
 Example input files for each model (``input-<model>.toml`` and the input directory for training)
 are in ``examples/active_learning_qe/``.
@@ -669,6 +669,35 @@ accuracy of energy differences on held-out structures and adjust the training
 settings as needed. See the MACE documentation for other training options.
 
 The procedure of model training and sampling is the same as aenet.
+
+Sampling with Orb
+----------------------------------------------
+
+Install ``orb-models`` in the abICS environment with Python 3.10 or later.
+The following example evaluates single-point energies with Orb v3.
+
+.. code-block:: bash
+
+    $ python -m pip install orb-models==0.5.5
+
+.. code-block:: toml
+
+    [sampling.solver]
+    type = "orb"
+    pretrained = "orb-v3-conservative-20-omat"
+    device = "cpu"
+    relax = false
+    perturb = 0.0
+
+Run ``abics_download_model input.toml`` once on the login node. All ranks
+must see the same cache (set ``CACHED_PATH_CACHE_ROOT`` to a shared directory
+before download and sampling). For GPU inference, set ``device = "cuda"``.
+Set ``relax = true`` to optimize positions and optionally ``relax_cell = true``
+to optimize the lattice.
+
+Use a periodic Orb v2 or v3 OMAT/MPA model name from the installed package.
+For local weights matching the default architecture, omit ``pretrained``,
+set ``use_pretrained = false`` and specify ``checkpoint = "path/to/model.ckpt"``.
 
 Sampling with CHGNet
 ----------------------------------------------

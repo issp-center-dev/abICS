@@ -101,6 +101,10 @@
 
       - CHGNetを利用します.
 
+   -  ``orb``
+
+      - Orbを利用します.
+
    -  ``user``
    
       - ユーザー定義のソルバーを利用します.
@@ -138,7 +142,7 @@
    この変位により、対称性の高い構造で最適化が鞍点にとどまるのを防げる場合があります。
    変位を加えない場合は ``perturb = 0.0`` または ``perturb = false`` を指定します。
 
-   SevenNet、MACE、CHGNet で ``relax = false`` として構造最適化を省いても、
+   SevenNet、MACE、CHGNet、Orb で ``relax = false`` として構造最適化を省いても、
    デフォルトでは初期変位が加わります。そのため、同じ原子配置を繰り返し評価しても
    エネルギーが異なる場合があります。
 
@@ -149,7 +153,7 @@
    **説明 :**
    ``aenet`` などのニューラルネットワークモデルで「無視」する原子種を指定します. 常に占有率が1のものについては、ニューラルネットワークモデルの訓練および評価時に存在を無視した方が、計算効率が高くなります.
 
--  ``use_pretrained`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+-  ``use_pretrained`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"`` のみ)
 
    **形式 :** bool型
 
@@ -157,7 +161,7 @@
    デフォルト (``true``) では, モデル名を指定して学習済みモデルを利用します.
    手元のモデルを ``checkpoint`` または ``base_input_dir`` から読み込む場合は ``false`` を指定します.
 
--  ``pretrained`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+-  ``pretrained`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"`` のみ)
 
    **形式 :** str型
 
@@ -172,6 +176,7 @@
    - SevenNet のデフォルトは ``"7net-0"`` です. 複数の計算条件で学習したモデルでは ``modal`` も指定します.
    - MACE のデフォルトはバージョンによって異なります. 0.3.17 では ``"medium-mpa-0"`` です. サイズを選ぶ場合は, 例えば ``pretrained = "small"`` と指定します.
    - CHGNet では ``CHGNet.load()`` のデフォルトモデルを使います. ``"0.3.0"`` や ``"r2scan"`` などを指定できます.
+   - Orb のデフォルトは ``"orb-v3-conservative-20-omat"`` です。ローカルの重みにはこの構成を使ってください。
 
 -  ``modal`` (``type = "sevennet"`` のみ)
 
@@ -183,7 +188,7 @@
    手元のモデルでも使用できます. 大文字と小文字はモデル内の表記に合わせてください.
    単一の計算条件で学習したモデルでは省略します.
 
--  ``checkpoint`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+-  ``checkpoint`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"`` のみ)
 
    **形式 :** str型
 
@@ -202,9 +207,9 @@
    この設定では一つのファイルを指定します. ``abics_train`` でモデルを更新する能動学習や,
    複数の入力ディレクトリを使用する場合は ``checkpoint`` を省略してください.
    各 ``base_input_dir`` から ``deployed.pth`` (SevenNet), ``deployed.model`` (MACE),
-   ``deployed.pth.tar`` (CHGNet) を読み込みます.
+   ``deployed.pth.tar`` (CHGNet), ``deployed.ckpt`` (Orb) を読み込みます.
 
--  ``relax`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+-  ``relax`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"`` のみ)
 
    **形式 :** bool型
 
@@ -216,7 +221,7 @@
    ``relax = false`` を指定すると, 原子位置とセルのどちらも最適化しません.
    入力座標のままエネルギーを評価するには、併せて ``perturb = 0.0`` を指定してください。
 
--  ``relax_cell`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+-  ``relax_cell`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"`` のみ)
 
    **形式 :** bool型
 
@@ -230,7 +235,7 @@
    一部の方向のみ固定した場合も, 固定した座標成分が変わることがあります.
    固定した直交座標を保つには ``relax_cell = false`` を指定してください.
 
--  ``fmax`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+-  ``fmax`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"`` のみ)
 
    **形式 :** float型
 
@@ -239,7 +244,7 @@
    ``relax_cell = true`` の場合, 応力から求めたセルに対する力にもこのしきい値を適用します.
    ``relax = true`` の場合のみ使用されます.
 
--  ``max_steps`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+-  ``max_steps`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"`` のみ)
 
    **形式 :** 正の整数
 
@@ -249,7 +254,7 @@
    abICS はエラーを出してサンプリングを停止します.
    モンテカルロ法のステップ数とは独立に設定できます.
 
--  ``optimizer`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+-  ``optimizer`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"`` のみ)
 
    **形式 :** str型
 
@@ -257,7 +262,7 @@
    構造最適化に用いる ASE のアルゴリズムを
    ``"BFGS"`` (デフォルト), ``"LBFGS"``, ``"FIRE"`` から選びます.
 
--  ``optimizer_options`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+-  ``optimizer_options`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"`` のみ)
 
    **形式 :** TOML テーブル
 
@@ -283,7 +288,7 @@
       optimizer = "FIRE"
       optimizer_options = { maxstep = 0.1, dt = 0.05 }
 
--  ``relaxation_stages`` (``[sampling.solver]`` の SevenNet, MACE, CHGNet のみ)
+-  ``relaxation_stages`` (``[sampling.solver]`` の SevenNet, MACE, CHGNet, Orb のみ)
 
    **形式 :** 1 個以上の TOML テーブルの配列
 
@@ -324,7 +329,7 @@
    段階の指定を省略すると, ``[sampling.solver]`` の設定で 1 段階の最適化を行います.
    ``relax = false`` の場合はすべての段階を省略します.
 
--  ``device`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
+-  ``device`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"`` のみ)
 
    **形式 :** str型
 

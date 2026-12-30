@@ -46,7 +46,11 @@ def wrappers():
 def solvers(**options):
     from ase.calculators.emt import EMT
 
-    for name, _, cls in wrappers():
+    from abics.applications.latgas_abinitio_interface.orb import OrbSolver
+
+    classes = [(name, cls) for name, _, cls in wrappers()]
+    classes.append(("orb", OrbSolver))
+    for name, cls in classes:
         params = DFTParams.from_dict({"type": name, **options})
         solver = cls.create(params)
         if name == "chgnet" and not params.relax:
@@ -62,6 +66,34 @@ def solvers(**options):
 
 @unittest.skipUnless(importlib.util.find_spec("ase"), "ASE is optional")
 class TestModelSelection(unittest.TestCase):
+    def test_orb_loaders(self):
+        from abics.applications.latgas_abinitio_interface import orb
+        from abics.applications.latgas_abinitio_interface.base_solver import create_solver
+
+        for options, path, modern in (
+            ({"pretrained": "orb-v3-direct-inf-omat"}, "/cached/model", True),
+            ({"use_pretrained": False}, "base/deployed.ckpt", False),
+            ({"use_pretrained": False, "checkpoint": "local.ckpt"},
+             str(Path.cwd() / "local.ckpt"), True),
+        ):
+            params = DFTParams.from_dict({"type": "orb", "device": "cuda:1", **options})
+            solver = create_solver("orb", params)
+            args = (object(), object()) if modern else (object(),)
+            loader = MagicMock(return_value=args if modern else args[0])
+            module = MagicMock()
+            package = "orb_models.forcefield." + ("inference." if modern else "") + "calculator"
+            with self.subTest(options=options), patch.dict(sys.modules, {package: module}), \
+                    patch.object(orb, "orb_loader", return_value=loader) as select, \
+                    patch.object(orb, "resolve_pretrained_checkpoint", return_value=path) as resolve:
+                solver.input.from_directory("base")
+                if params.use_pretrained:
+                    resolve.assert_called_once_with("orb", params.pretrained)
+                else:
+                    resolve.assert_not_called()
+                select.assert_called_once_with(params.pretrained or orb.DEFAULT_ORB_MODEL)
+                loader.assert_called_once_with(weights_path=path, device="cuda:1", compile=False)
+                module.ORBCalculator.assert_called_once_with(*args, device="cuda:1")
+
     def test_named_models_and_package_defaults(self):
         names = {"sevennet": "7net-mf-0", "mace": "small", "chgnet": "r2scan"}
         for name, module, cls in wrappers():
@@ -402,7 +434,7 @@ class TestRelaxedStructure(unittest.TestCase):
 
 class TestRelaxationParams(unittest.TestCase):
     def test_relaxation_flags_require_booleans(self):
-        for solver in ("sevennet", "mace", "chgnet"):
+        for solver in ("sevennet", "mace", "chgnet", "orb"):
             for key in ("relax", "relax_cell"):
                 for value in ('"false"', '"true"', "0", "1"):
                     with self.subTest(solver=solver, key=key, value=value):
