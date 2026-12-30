@@ -1,12 +1,14 @@
 """Energy-only training for on-lattice SevenNet models."""
 
 import csv
+import filecmp
 import importlib.util
 import os
 from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import yaml
@@ -74,6 +76,7 @@ class TestSevennetTrainer(unittest.TestCase):
         self.generate()
         self.config["train"].pop("continue")
         for section, key, value in [
+            ("train", "epoch", 0),
             ("train", "force_loss_weight", 0.1),
             ("train", "is_train_stress", True),
             ("data", "data_format_args", {}),
@@ -97,6 +100,50 @@ class TestSevennetTrainer(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "constant energy per atom"):
             self.trainer.train()
 
+    def train_with_checkpoints(self, outputs, curve=None):
+        self.generate()
+        Path("template/input.yaml").write_text(yaml.safe_dump(self.config))
+
+        def write_outputs(*args, cwd, **kwargs):
+            for name, data in outputs.items():
+                (cwd / f"checkpoint_{name}.pth").write_bytes(data)
+            if curve is not None:
+                (cwd / "lc0.csv").write_text(curve)
+
+        with patch("subprocess.run", side_effect=write_outputs):
+            self.trainer.train()
+
+    def test_best_precedes_final_checkpoint(self):
+        self.config["train"]["epoch"] = 3
+        self.train_with_checkpoints({0: b"initial", "best": b"best", 3: b"final"})
+        self.trainer.new_baseinput("baseinput")
+        self.assertEqual(Path("baseinput/deployed.pth").read_bytes(), b"best")
+
+    def test_final_checkpoint_fallback(self):
+        # A checkpoint supplied for continuation is not a result of this run.
+        Path("template/checkpoint_best.pth").write_bytes(b"old best")
+        Path("template/lc.csv").write_text("epoch,lr\n2,0.01\n")
+        del self.config["train"]["epoch"]
+        self.train_with_checkpoints(
+            {2: b"intermediate", 3: b"final"}, curve="epoch,lr\n2,0.01\n3,0.01\n"
+        )
+        with self.assertWarnsRegex(UserWarning, "checkpoint_3.pth"):
+            self.trainer.new_baseinput("baseinput")
+        self.assertEqual(Path("baseinput/deployed.pth").read_bytes(), b"final")
+
+    def test_missing_checkpoint_preserves_deployment(self):
+        self.config["train"].update(epoch=3, per_epoch=2)
+        Path("template/checkpoint_3.pth").write_bytes(b"old final")
+        self.train_with_checkpoints({0: b"initial", 2: b"intermediate"})
+        base = Path("baseinput")
+        base.mkdir()
+        (base / "deployed.pth").write_bytes(b"previous model")
+        (base / "input.yaml").write_bytes(b"previous settings")
+        with self.assertRaisesRegex(RuntimeError, "per_epoch"):
+            self.trainer.new_baseinput(base)
+        self.assertEqual((base / "deployed.pth").read_bytes(), b"previous model")
+        self.assertEqual((base / "input.yaml").read_bytes(), b"previous settings")
+
     @unittest.skipUnless(shutil.which("sevenn"), "SevenNet is optional")
     def test_one_epoch(self):
         self.config["train"]["epoch"] = 1
@@ -104,11 +151,16 @@ class TestSevennetTrainer(unittest.TestCase):
             with self.subTest(mode=mode):
                 if mode == "from scratch":
                     self.config["train"].pop("continue")
+                    self.config["train"]["per_epoch"] = 5
                 self.generate()
                 Path("template/input.yaml").write_text(yaml.safe_dump(self.config))
                 self.trainer.train()
                 self.trainer.new_baseinput("baseinput")
-                self.assertTrue(Path("baseinput/deployed.pth").is_file())
+                self.assertTrue(
+                    filecmp.cmp(
+                        "baseinput/deployed.pth", "train/checkpoint_best.pth", shallow=False
+                    )
+                )
                 with open("train/lc.csv") as f:
                     row = next(csv.DictReader(f))
                 for split in ("trainset", "validset"):

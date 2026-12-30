@@ -431,6 +431,13 @@ This example was tested with SevenNet 0.13.0. Set ``allow_unlabeled: true``
 to read structures without force data. Set ``force_loss_weight: 0.0`` and
 ``is_train_stress: false`` to train on energies alone.
 
+For sampling, abICS uses ``checkpoint_best.pth``, the model with the best
+validation score in the current run. By default, SevenNet minimizes
+``TotalLoss`` on the validation set. If SevenNet does not save this model
+(for example, when there is no validation set), abICS warns and uses the
+final epoch instead. Keep ``per_epoch: 1`` to save every epoch. If neither
+checkpoint is available, abICS stops and leaves the existing model unchanged.
+
 When fine-tuning a pretrained model, SevenNet uses the normalization
 parameters stored in the checkpoint.
 
@@ -484,7 +491,7 @@ value depends on the system.
 
        force_loss_weight: 0.0
 
-       per_epoch: 1  # Generate checkpoints every this epoch
+       per_epoch: 1  # Save a checkpoint after every epoch
 
        # ['target y', 'metric']
        # Target y: TotalEnergy, Energy, Force, Stress, Stress_GPa, TotalLoss
@@ -508,7 +515,7 @@ value depends on the system.
            allow_unlabeled: true
            index: ':'
 
-       # validset is needed if you want '_best.pth' during training. If not, both validset and testset is optional.
+       # SevenNet saves checkpoint_best.pth when a validation set is available.
        load_trainset_path: ['./structure.xyz']  # Example of using ase as data_format, support multiple files and expansion(*)
 
 The procedure of model training and sampling is the same as aenet.

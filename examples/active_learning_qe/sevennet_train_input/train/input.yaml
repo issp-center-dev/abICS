@@ -39,7 +39,7 @@ train:  # Customizable
 
     force_loss_weight: 0.0
 
-    per_epoch: 1  # Generate checkpoints every this epoch
+    per_epoch: 1  # Save a checkpoint after every epoch
 
     # ['target y', 'metric']
     # Target y: TotalEnergy, Energy, Force, Stress, Stress_GPa, TotalLoss
@@ -65,5 +65,5 @@ data:  # Customizable
         allow_unlabeled: true  # Only the energy is available
         index: ':'
 
-    # validset is needed if you want '_best.pth' during training. If not, both validset and testset is optional.
+    # SevenNet saves checkpoint_best.pth when a validation set is available.
     load_trainset_path: ['./structure.xyz']  # Example of using ase as data_format, support multiple files and expansion(*)

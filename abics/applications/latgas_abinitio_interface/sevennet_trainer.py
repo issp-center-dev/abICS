@@ -19,12 +19,14 @@
 
 from __future__ import annotations
 
+import csv
 import os
-import pathlib
 import shlex
 import shutil
 import subprocess
 import time
+import warnings
+from pathlib import Path
 from typing import Dict, Sequence
 
 import numpy as np
@@ -99,6 +101,8 @@ class SevennetTrainer(TrainerBase):
             config = yaml.safe_load(f)
         train = config.get("train", {})
         data = config.get("data", {})
+        if "epoch" in train and (type(train["epoch"]) is not int or train["epoch"] < 1):
+            raise ValueError(f"{path}: train.epoch must be a positive integer")
         if (
             train.get("force_loss_weight") != 0
             or train.get("is_train_stress") is not False
@@ -125,52 +129,79 @@ class SevennetTrainer(TrainerBase):
                 raise ValueError(
                     f"{path}: set data.scale: per_atom_energy_std or a positive scale"
                 )
+        return train
 
     def train(self, train_dir="train"):
         if not self.is_prepared:
             raise RuntimeError("you have to prepare the trainer before training!")
-        self._check_training_input()
-        if os.path.exists(train_dir):
+        self.is_trained = False
+        self.train_settings = self._check_training_input()
+        train_dir = Path(train_dir).absolute()
+        if train_dir.exists():
             shutil.rmtree(train_dir)
         shutil.copytree(self.train_inputdir, train_dir)
-        os.chdir(train_dir)
-
         os.rename(
-            os.path.join(self.generate_outputdir, "structure.xyz"),
-            os.path.join(os.getcwd(), "structure.xyz"),
+            Path(self.generate_outputdir) / "structure.xyz", train_dir / "structure.xyz"
         )
 
-        with open(os.path.join(os.getcwd(), "stdout"), "w") as fi:
+        # A continuation template may contain old checkpoints and learning curves.
+        inputs = {
+            p: p.stat().st_mtime_ns for p in train_dir.iterdir() if p.is_file()
+        }
+        with (train_dir / "stdout").open("w") as fi:
             subprocess.run(
-                self.train_exe, stdout=fi, stderr=subprocess.STDOUT, check=True
+                self.train_exe,
+                cwd=train_dir,
+                stdout=fi,
+                stderr=subprocess.STDOUT,
+                check=True,
             )
-        os.chdir(pathlib.Path(os.getcwd()).parent)
+
+        self.outputs = {
+            p
+            for p in train_dir.iterdir()
+            if p.is_file() and p.stat().st_mtime_ns != inputs.get(p)
+        }
         self.is_trained = True
 
-    def new_baseinput(self, baseinput_dir, train_dir = "train"):
+    def new_baseinput(self, baseinput_dir, train_dir="train"):
         if not self.is_trained:
             raise RuntimeError("you have to train before getting results!")
 
-        baseinput = str(pathlib.Path(baseinput_dir).resolve())
-        os.makedirs(baseinput, exist_ok=True)
-        shutil.copy(os.path.join(train_dir,"input.yaml"),baseinput)
-        os.chdir(train_dir)
-        # Use the checkpoint of the last epoch (checkpoint_<N>.pth). SevenNet
-        # also writes checkpoint_best.pth, which is used only when no numbered
-        # checkpoint exists.
-        checkpoint_nums = []
-        for f in os.listdir():
-            if f.startswith("checkpoint_") and f.endswith(".pth"):
-                num = f[len("checkpoint_"):-len(".pth")]
-                if num.isdigit():
-                    checkpoint_nums.append(int(num))
-        if checkpoint_nums:
-            checkpoint_file = f"checkpoint_{max(checkpoint_nums)}.pth"
-        elif os.path.exists("checkpoint_best.pth"):
-            checkpoint_file = "checkpoint_best.pth"
-        else:
-            raise RuntimeError("no SevenNet checkpoint file found in " + os.getcwd())
-        #subprocess.run(["sevenn_get_model", checkpoint_file], check=True)
-        #shutil.copy("deployed_serial.pt", os.path.join(baseinput, "deployed.pt"))
-        shutil.copy(checkpoint_file, os.path.join(baseinput, "deployed.pth"))
-        os.chdir(pathlib.Path(os.getcwd()).parent)
+        train_dir = Path(train_dir).absolute()
+
+        checkpoint = train_dir / "checkpoint_best.pth"
+        if checkpoint not in self.outputs:
+            # SevenNet train_v2 uses an absolute final epoch. Read the learning
+            # curve for its default or for train_v1, which counts from restart.
+            epoch = self.train_settings.get("epoch")
+            curves = [train_dir / self.train_settings.get("csv_log", "log.csv")]
+            if epoch is None:
+                curves.extend(train_dir.glob("lc*.csv"))
+            for path in curves:
+                if path in self.outputs:
+                    with path.open() as f:
+                        for row in csv.DictReader(f):
+                            key = "epoch" if "epoch" in row else "Epoch"
+                            epoch = int(row[key])
+                    break
+
+            # SevenNet writes checkpoint_0.pth before training starts.
+            checkpoint = train_dir / f"checkpoint_{epoch}.pth"
+            if not epoch or checkpoint not in self.outputs:
+                raise RuntimeError(
+                    "SevenNet saved neither checkpoint_best.pth nor a final "
+                    f"checkpoint in {train_dir}. Check the validation set or "
+                    "set train.per_epoch to 1 to save every epoch."
+                )
+            warnings.warn(
+                f"SevenNet did not save checkpoint_best.pth in {train_dir}. "
+                f"Using the final checkpoint {checkpoint.name} for sampling.",
+                UserWarning,
+                stacklevel=2,
+            )
+
+        baseinput = Path(baseinput_dir)
+        baseinput.mkdir(parents=True, exist_ok=True)
+        shutil.copy(checkpoint, baseinput / "deployed.pth")
+        shutil.copy(train_dir / "input.yaml", baseinput)

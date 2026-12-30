@@ -428,6 +428,13 @@ abICS では、格子上の各原子配置から構造緩和後のエネルギ�
 読み込めるように ``allow_unlabeled: true`` を指定し、``force_loss_weight: 0.0`` と
 ``is_train_stress: false`` で力と応力の学習を無効にします。
 
+abICS は、今回の学習で検証データに対する評価が最も良かったモデル
+(``checkpoint_best.pth``) をサンプリングに使います。SevenNet の既定の評価基準は
+検証データに対する ``TotalLoss`` の最小値です。検証データがない場合など、
+このモデルが保存されなかったときは、abICS は警告を出して最終エポックのモデルを使います。
+``per_epoch: 1`` にしておくと、最終エポックを含む各エポックのモデルが保存されます。
+どちらのモデルも利用できない場合は、既存のモデルを更新せずに停止します。
+
 学習済みモデルをファインチューニングする場合、SevenNet はチェックポイントに保存された
 正規化パラメータを使います。
 
@@ -481,7 +488,7 @@ abICS では、格子上の各原子配置から構造緩和後のエネルギ�
 
        force_loss_weight: 0.0
 
-       per_epoch: 1  # Generate checkpoints every this epoch
+       per_epoch: 1  # 各エポックの終了時にモデルを保存
 
        # ['target y', 'metric']
        # Target y: TotalEnergy, Energy, Force, Stress, Stress_GPa, TotalLoss
@@ -505,7 +512,7 @@ abICS では、格子上の各原子配置から構造緩和後のエネルギ�
            allow_unlabeled: true
            index: ':'
 
-       # validset is needed if you want '_best.pth' during training. If not, both validset and testset is optional.
+       # 検証データがある場合、SevenNet は checkpoint_best.pth を保存します。
        load_trainset_path: ['./structure.xyz']  # Example of using ase as data_format, support multiple files and expansion(*)
 
 モデル学習、サンプリングの方法に関してはaenetと同様です。
