@@ -494,6 +494,103 @@ class TestRunReferenceTask(unittest.TestCase):
             self.assertFalse(any(n.startswith("machinefile") for n in os.listdir(stage0)))
             self.assertEqual(os.listdir(scratch_root), [])  # run directory removed
 
+    def test_openmx_worker_paths_stale_results_and_resume(self):
+        from pathlib import Path
+        from libensemble.executors.executor import Executor
+        from abics.applications.latgas_abinitio_interface.openmx import OpenMXSolver, OpenMXInputFile
+        from tests.test_activelearn_stage_names import DATA, make_templates, copy_outputs
+
+        for scratch in (False, True):
+            with self.subTest(scratch=scratch), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                templates = make_templates(root)
+                task = make_task(tmp, replica=0, index=3)
+                stage = Path(task.input_dir) / "baseinput0"
+                solver = OpenMXSolver("/bin/true")
+                solver.input.from_directory(templates[0])
+                st = solver.output.get_results(str(DATA / "output")).structure
+                st.to(fmt="POSCAR", filename=str(Path(task.input_dir) / "initial.vasp"))
+                solver.input.update_info_by_structure(st)
+                solver.input.write_input(str(stage))
+                original = (stage / "Al.dat").read_bytes()
+                copy_outputs(stage, "Al")  # stale, initially no marker
+                scratch_root = root / "scratch"
+                scratch_root.mkdir()
+                user = {
+                    "tasks": [dict(replica=0, index=3, input_dir=task.input_dir)],
+                    "mlref_solver": {"type": "openmx", "path": "/bin/true",
+                                     "base_input_dir": templates, "perturb": 0},
+                    "integrated": {"scratch_dir": str(scratch_root) if scratch else "",
+                                   "output_wait": 0, "retries": 1},
+                    "rootdir": tmp, "replica_dirs": [str(root / "AL1" / "0")],
+                    "al_step": 1, "scratch_root": str(scratch_root),
+                }
+                sim_specs = {"out": [("task_index", int), ("status", "U256"),
+                                    ("energy", float), ("dmax_id", int), ("dmax", float),
+                                    ("attempts", int)], "user": user}
+                calls = []
+                test = self
+
+                class OpenMXExecutor:
+                    success = False
+
+                    def submit(self, **kwargs):
+                        run = Path.cwd()
+                        name = kwargs["app_args"].split()[0]
+                        test.assertIn(name, ("Al.dat", "Second.dat"))
+                        test.assertEqual(kwargs["app_args"], name + " -nt 1")
+                        test.assertEqual(OpenMXInputFile(run / name)["System.CurrrentDirectory"],
+                                         [str(run) + os.sep])
+                        test.assertEqual(run.parent == scratch_root, scratch)
+                        stem = Path(name).stem
+                        for suffix in (".out", ".dat#", ".xyz"):
+                            test.assertFalse((run / (stem + suffix)).exists())
+                        calls.append(name)
+                        if self.success:
+                            copy_outputs(run, stem)
+                        # OpenMX can exit 0 even without writing results.
+                        return unittest.mock.Mock(success=True, errcode=0)
+
+                fake = OpenMXExecutor()
+                cwd = os.getcwd()
+                try:
+                    with unittest.mock.patch.object(Executor, "executor", fake, create=True):
+                        h = np.zeros(1, dtype=[("task_index", int)])
+                        failed, _ = ai.run_reference_task(h, {}, sim_specs, {})
+                        self.assertIn("output could not be parsed", failed["status"][0])
+                        self.assertEqual(int(failed["attempts"][0]), 2)
+                        self.assertFalse(ai.stage_done(str(stage)))
+                        self.assertFalse((stage / "Al.out").exists())
+                        self.assertEqual((stage / "Al.dat").read_bytes(), original)
+                        self.assertEqual(calls, ["Al.dat", "Al.dat"])
+
+                        fake.success = True
+                        calls.clear()
+                        ok, _ = ai.run_reference_task(h, {}, sim_specs, {})
+                        self.assertEqual(ok["status"][0], "ok")
+                        self.assertEqual(calls, ["Al.dat", "Second.dat"])
+                        second = Path(task.input_dir) / "baseinput1"
+                        self.assertTrue(ai.stage_done(str(stage)))
+                        self.assertTrue(ai.stage_done(str(second)))
+                        self.assertEqual((stage / "Al.dat").read_bytes(), original)
+                        self.assertEqual(OpenMXInputFile(second / "Second.dat")["System.CurrrentDirectory"],
+                                         [str(second) + os.sep])
+                        calls.clear()
+                        resumed, _ = ai.run_reference_task(h, {}, sim_specs, {})
+                        self.assertEqual(resumed["status"][0], "ok")
+                        self.assertEqual(float(resumed["energy"][0]), float(ok["energy"][0]))
+                        self.assertEqual(int(resumed["attempts"][0]), 0)
+                        self.assertEqual(calls, [])
+                        # If the second stage is incomplete, only it is rerun.
+                        (second / ai.DONE_MARKER).unlink()
+                        resumed, _ = ai.run_reference_task(h, {}, sim_specs, {})
+                        self.assertEqual(resumed["status"][0], "ok")
+                        self.assertEqual(calls, ["Second.dat"])
+                        self.assertTrue(ai.stage_done(str(stage)))
+                        self.assertEqual(list(scratch_root.iterdir()), [])
+                finally:
+                    os.chdir(cwd)
+
     def test_copy_tree_filtered(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             src = os.path.join(tmpdir, "src")

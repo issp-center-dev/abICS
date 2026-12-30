@@ -17,6 +17,9 @@
 from __future__ import annotations
 
 from collections import namedtuple
+from contextlib import contextmanager
+from pathlib import Path
+import re
 import os
 import subprocess
 
@@ -180,12 +183,58 @@ class OpenMXSolver(SolverBase):
                 cmd = "which {}".format(self.path_to_solver)
                 fullpath = subprocess.check_output(cmd.split()).splitlines()[0].decode()
                 path = os.path.join(os.path.dirname(fullpath), "..", "DFT_DATA19")
-                openmx_input["DATA.PATH"] = [path]
+            # Interpret relative paths in the parent directory, just as the
+            # VPS metadata lookup did, before the solver changes cwd.
+            path = os.path.abspath(os.path.expanduser(path))
+            openmx_input["DATA.PATH"] = [path]
             with open(os.path.join(path, "vps_info.txt"), "r") as f:
                 lines = f.readlines()
                 for line in lines:
                     vps_info[line.split()[0]] = float(line.split()[1])
             return vps_info
+
+        def _result_paths(self, rundir):
+            name = self.base_openmx_input["System.Name"][0]
+            return [os.path.join(rundir, name + ext)
+                    for ext in (".out", ".dat#", ".xyz")]
+
+        def prepare_run(self, rundir):
+            """Discard previous results, but preserve input and restart data."""
+            for path in self._result_paths(rundir):
+                try:
+                    os.unlink(path)
+                except FileNotFoundError:
+                    pass
+
+        @contextmanager
+        def execution_directory(self, rundir):
+            """Direct OpenMX output to the actual execution directory.
+
+            For scratch execution the copied input still names the original
+            stage directory. Rewrite only its directory setting temporarily;
+            preserve all other settings and restore the input before copy-back.
+            """
+            name = self.base_openmx_input["System.Name"][0]
+            path = Path(rundir) / (name + ".dat")
+            original = path.read_bytes()
+            replacement = b"System.CurrrentDirectory " + os.fsencode(os.path.abspath(rundir) + os.sep)
+            modified, count = re.subn(
+                rb"(?im)^[ \t]*System\.CurrrentDirectory[ \t]+[^\r\n]*",
+                lambda _: replacement, original,
+            )
+            if not count:
+                modified = original + b"\n" + replacement + b"\n"
+            try:
+                path.write_bytes(modified)
+                yield
+            finally:
+                path.write_bytes(original)
+
+        def validate_run(self, rundir):
+            """Reject zero-exit runs that did not produce fresh results."""
+            for path in self._result_paths(rundir):
+                if not os.path.isfile(path) or os.path.getsize(path) == 0:
+                    raise RuntimeError(f"OpenMX did not produce a nonempty result: {path}")
 
         def update_info_by_structure(self, structure):
             """
