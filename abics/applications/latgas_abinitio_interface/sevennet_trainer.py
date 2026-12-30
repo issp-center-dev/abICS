@@ -29,22 +29,12 @@ from typing import Dict, Sequence
 
 import numpy as np
 import yaml
-from ase import Atoms, io
-from ase.calculators.singlepoint import SinglePointCalculator
+from ase import io
 from pymatgen.core import Structure
 
 from abics.applications.latgas_abinitio_interface.base_trainer import TrainerBase
+from .util import read_training_xsf as xsf_to_ase, write_training_xsf
 from abics.util import expand_cmd_path
-
-
-def xsf_to_ase(xsf):
-    atoms = io.read(xsf)
-    with open(xsf) as f:
-        energy = float(f.readline().split()[4])
-    if not np.isfinite(energy):
-        raise ValueError(f"Non-finite reference energy in {xsf}")
-    atoms.calc = SinglePointCalculator(atoms, energy=energy)
-    return atoms
 
 
 class SevennetTrainer(TrainerBase):
@@ -76,16 +66,10 @@ class SevennetTrainer(TrainerBase):
     def prepare(self, latgas_mode=True, st_dir="sevennetXSF"):
         os.makedirs(st_dir, exist_ok=True)
         for i, (st, energy) in enumerate(zip(self.structures, self.energies)):
-            # Write only the lattice geometry. The energy refers to the relaxed structure.
-            atoms = Atoms(
-                symbols=[site.specie.symbol for site in st],
-                positions=st.cart_coords,
-                cell=st.lattice.matrix,
-                pbc=True,
+            write_training_xsf(
+                os.path.join(st_dir, f"structure.{i}.xsf"), st, energy,
+                latgas_mode=latgas_mode,
             )
-            with open(os.path.join(st_dir, f"structure.{i}.xsf"), "w") as f:
-                f.write(f"# total energy = {energy} eV\n\n")
-                io.write(f, atoms, format="xsf")
 
     def generate_run(self, xsfdir="sevennetXSF", generate_dir="generate"):
         frames = [

@@ -18,40 +18,82 @@
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
 from __future__ import annotations
-from typing import Sequence, Dict
+
+import logging
+import os
+import pathlib
+import shutil
+import time
+from typing import Dict, Sequence
 
 import numpy as np
-import os, pathlib, shutil, subprocess, shlex
-import time
-
+import torch
+import yaml
+from ase import io
+from chgnet.data.dataset import get_train_val_test_loader
+from chgnet.model.model import CHGNet
+from chgnet.trainer import Trainer
 from pymatgen.core import Structure
 
-from abics.util import expand_cmd_path
 from abics.applications.latgas_abinitio_interface.base_trainer import TrainerBase
-from abics.applications.latgas_abinitio_interface.util import structure_to_XSF
+from .util import read_training_xsf as xsf_to_ase, write_training_xsf
 
-import ase
-from ase import io
-from ase.calculators.singlepoint import SinglePointCalculator
-from ase.calculators.morse import MorsePotential
+logger = logging.getLogger(__name__)
 
-from chgnet.model.model import CHGNet
-from chgnet.data.dataset import StructureData, get_train_val_test_loader
-from chgnet.trainer import Trainer
 
-import yaml
+@torch.no_grad()
+def _fit_atomref(model, train_loader, *, finetuning):
+    """Fit per-atom energies from scratch or correct the pretrained model's residuals."""
+    atomref = model.composition_model
+    indices = train_loader.sampler.indices
+    if len(indices) == 0:
+        raise ValueError("CHGNet needs at least one training structure")
+    graphs = []
+    fractions = np.zeros((len(indices), atomref.max_num_elements))
+    energies = np.empty(len(indices))
+    for row, index in enumerate(indices):
+        graph, labels = train_loader.dataset[index]
+        graphs.append(graph)
+        numbers = graph.atomic_number.numpy()
+        counts = np.bincount(numbers - 1, minlength=atomref.max_num_elements)
+        fractions[row] = counts / len(numbers)
+        energies[row] = labels["e"]
 
-def xsf_to_ase(xsf):
-    ase_xsf = ase.io.read(xsf)
-    with open(xsf) as f:
-        lines = f.readlines()
+    if finetuning:
+        # predict_graph switches to evaluation mode and returns a dict for one graph.
+        was_training = model.training
+        try:
+            predictions = model.predict_graph(
+                graphs, task="e", batch_size=train_loader.batch_size
+            )
+        finally:
+            model.train(was_training)
+        if isinstance(predictions, dict):
+            predictions = [predictions]
+        energies -= [float(p["e"]) for p in predictions]
+        if not np.isfinite(energies).all():
+            raise ValueError("Non-finite CHGNet energy residual while fitting AtomRef")
 
-    tot_energy = float(lines[0].split()[4])
-    ase_xsf.calc = SinglePointCalculator(energy=tot_energy, atoms=ase_xsf)
-    ase_xsf.calc = MorsePotential()
-    forces = ase_xsf.get_forces()
-    ase_xsf.calc = SinglePointCalculator(energy=tot_energy, forces=forces, atoms=ase_xsf)
-    return ase_xsf
+    # Solve directly in float64. CHGNet 0.4.2 forms float32 normal equations,
+    # which can be unstable even for a single repeated composition.
+    weights, _, rank, _ = np.linalg.lstsq(fractions, energies, rcond=None)
+    reference = atomref.fc.weight
+    fit = reference.new_tensor(weights[None, :])
+    if finetuning:
+        # The minimum-norm correction preserves unconstrained reference energies.
+        reference.add_(fit)
+    else:
+        reference.copy_(fit)
+    n_elements = np.count_nonzero(fractions.any(axis=0))
+    logger.info(
+        "CHGNet AtomRef composition matrix rank %d for %d elements", rank, n_elements
+    )
+    if rank < n_elements:
+        logger.info(
+            "Individual elemental energies are underdetermined. For grand-canonical "
+            "sampling, include training data spanning the intended composition changes."
+        )
+
 
 class CHGNetTrainer(TrainerBase):
     def __init__(
@@ -69,8 +111,6 @@ class CHGNetTrainer(TrainerBase):
         self.generate_inputdir = generate_inputdir
         self.train_inputdir = train_inputdir
         self.predict_inputdir = predict_inputdir
-        #train_exe = execute_commands["train"]
-        #self.train_exe = [expand_cmd_path(e) for e in shlex.split(train_exe)]
         assert len(self.structures) == len(self.energies)
         self.numdata = len(self.structures)
         self.is_prepared = False
@@ -90,36 +130,20 @@ class CHGNetTrainer(TrainerBase):
         yaml_file = os.path.join(train_inputdir, "input.yaml")
         with open(yaml_file, "r") as f:
             self.chgnet_params.update(yaml.safe_load(f))
+        self.chgnet_params.setdefault("fit_atomref", not self.chgnet_params["finetuning"])
+        if not isinstance(self.chgnet_params["fit_atomref"], bool):
+            raise ValueError("fit_atomref must be a boolean")
         if "mlp_hidden_dims" in self.chgnet_params["model_params"].keys():
             self.chgnet_params["model_params"]["mlp_hidden_dims"] = tuple(self.chgnet_params["model_params"]["mlp_hidden_dims"])
         # self.trainer_type = trainer_type
 
-    def prepare(self, latgas_mode = True, st_dir = "chgnetXSF"):
-        rootdir = os.getcwd()
-        xsfdir = os.path.join(rootdir, st_dir)
-        
-        # prepare XSF files for nequip
-        os.makedirs(xsfdir, exist_ok=True)
-        os.chdir(xsfdir)
-        xsfdir = os.getcwd()
-        if latgas_mode:
-            for i, st in enumerate(self.structures):
-                xsf_string = structure_to_XSF(st, write_force_zero=False)
-                xsf_string = (
-                    "# total energy = {} eV\n\n".format(self.energies[i]) + xsf_string
-                )
-                with open("structure.{}.xsf".format(i), "w") as fi:
-                    fi.write(xsf_string)
-        else:
-            for i, st in enumerate(self.structures):
-                xsf_string = structure_to_XSF(st, write_force_zero=False)
-                xsf_string = (
-                    "# total energy = {} eV\n\n".format(self.energies[i]) + xsf_string
-                )
-                with open("structure.{}.xsf".format(i), "w") as fi:
-                    fi.write(xsf_string)
-
-        os.chdir(rootdir)
+    def prepare(self, latgas_mode=True, st_dir="chgnetXSF"):
+        os.makedirs(st_dir, exist_ok=True)
+        for i, (st, energy) in enumerate(zip(self.structures, self.energies)):
+            write_training_xsf(
+                os.path.join(st_dir, f"structure.{i}.xsf"), st, energy,
+                latgas_mode=latgas_mode,
+            )
 
     def generate_run(self, xsfdir="chgnetXSF", generate_dir="generate"):
         # prepare generate
@@ -132,17 +156,13 @@ class CHGNetTrainer(TrainerBase):
             shutil.copytree(self.generate_inputdir, generate_dir)
         os.makedirs(generate_dir, exist_ok=True)
         self.generate_dir = generate_dir
-        os.chdir(generate_dir)
-        xsf_paths = [
-            os.path.join(xsfdir, "structure.{}.xsf".format(i))
+        frames = [
+            xsf_to_ase(os.path.join(xsfdir, f"structure.{i}.xsf"))
             for i in range(self.numdata)
         ]
-        ases = [xsf_to_ase(xsf) for xsf in xsf_paths]
-        #generate structure.xyz
-        ase.io.write("structure.xyz", ases)
-        self.generate_outputdir = os.getcwd()
-        os.chdir(pathlib.Path(os.getcwd()).parent)
-        
+        self.generate_outputdir = os.path.abspath(generate_dir)
+        io.write(os.path.join(generate_dir, "structure.xyz"), frames, format="extxyz")
+
     def generate_wait(self):
         interval = 0.1 # sec
         self.is_prepared = False
@@ -158,70 +178,58 @@ class CHGNetTrainer(TrainerBase):
         if os.path.exists(train_dir):
             shutil.rmtree(train_dir)
         shutil.copytree(self.train_inputdir, train_dir)
-        os.chdir(train_dir)
+        data_path = os.path.join(train_dir, "structure.xyz")
+        os.rename(os.path.join(self.generate_outputdir, "structure.xyz"), data_path)
 
-        os.rename(
-            os.path.join(self.generate_outputdir, "structure.xyz"),
-            os.path.join(os.getcwd(), "structure.xyz"),
-        )
+        if self.chgnet_params["finetuning"]:
+            chgnet = CHGNet.load()
+        else:
+            chgnet = CHGNet(**self.chgnet_params["model_params"])
+            if (
+                not chgnet.is_intensive
+                or chgnet.composition_model is None
+                or not chgnet.composition_model.is_intensive
+            ):
+                raise ValueError(
+                    "CHGNet training requires per-atom energies and an intensive AtomRef"
+                )
 
-        # read structure.xyz as ase
-        atoms_list = io.read("structure.xyz", index=":")
-        # make Structure list and energy list
-        structures = []
-        energies = []
-        forces = []
-
-        for atoms in atoms_list:
-            # Convert ASE Atoms -> Pymatgen Structure
+        # StructureData requires forces. Supply the loader with graph/label pairs
+        # directly, using the same neighbor cutoffs as the deployed model.
+        dataset = []
+        for i, atoms in enumerate(io.iread(data_path)):
             structure = Structure(
                 lattice=atoms.get_cell(),
                 species=atoms.get_chemical_symbols(),
                 coords=atoms.get_positions(),
-                coords_are_cartesian=True
+                coords_are_cartesian=True,
             )
-            structures.append(structure)
+            graph = chgnet.graph_converter(structure, graph_id=i, mp_id=i)
+            dataset.append((graph, {"e": atoms.get_potential_energy() / len(atoms)}))
 
-            comp = structure.composition.as_dict()
-            num_atoms = sum([comp[key] for key in comp.keys()])
-
-            # Get energy and force
-            energy = atoms.get_potential_energy()
-            force = atoms.get_forces()
-            energies.append(energy/num_atoms)
-            forces.append(force)
-
-        dataset = StructureData(
-            structures=structures,
-            energies=energies,
-            forces = forces,
-        )
         train_loader, val_loader, test_loader = get_train_val_test_loader(
-            dataset, 
-            batch_size=self.chgnet_params["batch_size"], 
-            train_ratio=self.chgnet_params["train_ratio"], 
-            val_ratio=self.chgnet_params["val_ratio"]
+            dataset,
+            batch_size=self.chgnet_params["batch_size"],
+            train_ratio=self.chgnet_params["train_ratio"],
+            val_ratio=self.chgnet_params["val_ratio"],
         )
-        if self.chgnet_params["finetuning"]:
-            chgnet = CHGNet(atom_graph_cutoff=7.5, bond_graph_cutoff=6.0)
-            chgnet = chgnet.load()
-        else:
-            chgnet = CHGNet(
-                **self.chgnet_params["model_params"]
+        if self.chgnet_params["fit_atomref"]:
+            _fit_atomref(
+                chgnet, train_loader, finetuning=self.chgnet_params["finetuning"]
             )
-        
         trainer = Trainer(
             model=chgnet,
-            targets="ef",
-            force_loss_ratio=0.0,
+            targets="e",
             optimizer="Adam",
             criterion="MSE",
             learning_rate=self.chgnet_params["learning_rate"],
             epochs=self.chgnet_params["epochs"],
         )
-        trainer.train(train_loader, val_loader, test_loader, save_dir="chgnet_out", train_composition_model=True)
-
-        os.chdir(pathlib.Path(os.getcwd()).parent)
+        trainer.train(
+            train_loader, val_loader, test_loader,
+            save_dir=os.path.join(train_dir, "chgnet_out"),
+            train_composition_model=False,
+        )
         self.is_trained = True
 
     def new_baseinput(self, baseinput_dir, train_dir = "train"):

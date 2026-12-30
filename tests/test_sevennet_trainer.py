@@ -35,14 +35,27 @@ class TestSevennetTrainer(unittest.TestCase):
             self.structures, self.energies, "", "template", "", {"train": "sevenn"}
         )
 
-    def generate(self):
-        self.trainer.prepare()
+    def generate(self, latgas_mode=True):
+        self.trainer.prepare(latgas_mode=latgas_mode)
         self.trainer.generate_run()
         self.trainer.generate_wait()
+
+    def test_off_lattice_forces_survive_conversion(self):
+        from ase.io import read
+
+        forces = [[0.25, -0.5, 0.75], [-0.25, 0.5, -0.75]]
+        self.structures[0].add_site_property("forces", forces)
+        self.generate(latgas_mode=False)
+        frames = read("generate/structure.xyz", index=":")
+        np.testing.assert_allclose(read("sevennetXSF/structure.0.xsf").get_forces(), forces)
+        np.testing.assert_allclose(frames[0].get_forces(), forces)
+        self.assertAlmostEqual(frames[0].get_potential_energy(), self.energies[0])
+        self.assertEqual(set(frames[1].calc.results), {"energy"})
 
     def test_only_energy_is_written(self):
         from ase.io import read
 
+        self.structures[0].add_site_property("forces", [[1, 0, 0], [-1, 0, 0]])
         self.generate()
         frames = read("generate/structure.xyz", index=":")
         self.assertEqual(len(frames), len(self.structures))

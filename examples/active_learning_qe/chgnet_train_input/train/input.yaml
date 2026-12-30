@@ -1,4 +1,7 @@
 finetuning : False
+# AtomRef fitting defaults to True from scratch and False for fine-tuning.
+# Residual fitting during fine-tuning is experimental.
+# fit_atomref : True
 batch_size : 4
 train_ratio : 0.9
 val_ratio : 0.05

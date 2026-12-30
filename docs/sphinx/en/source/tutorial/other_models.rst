@@ -661,6 +661,7 @@ Also, create the CHGNet input file ``input.yaml`` in the ``chgnet_train_input/tr
 .. code-block:: yaml
 
    finetuning : False
+   # fit_atomref : True
    batch_size : 4
    train_ratio : 0.9
    val_ratio : 0.05
@@ -685,11 +686,41 @@ This input file sets the parameters for training CHGNet; its format is defined b
 The parameters are as follows.
 
 - finetuning : whether to fine-tune the pretrained model. Default: True
+- ``fit_atomref`` controls whether abICS fits elemental reference energies before training. It defaults to ``True`` for training from scratch and ``False`` for fine-tuning.
 - batch_size : batch size. Default: 4
 - train_ratio : fraction of the data used for training. Default: 0.9
 - val_ratio : fraction of the data used for validation. Default: 0.05
 - learning_rate : learning rate. Default: 0.01
 - epochs : number of epochs. Default: 5
 - model_params : used as the CHGNet model parameters when finetuning is False. See https://chgnet.lbl.gov/api#class-chgnet for the parameters.
+
+abICS trains CHGNet on energies alone. With ``fit_atomref: True``, it first fits
+the elemental reference energies (AtomRef) using only the training split.
+
+- When training from scratch (``finetuning: False``), abICS fits AtomRef to the
+  energy per atom using each element's atomic fraction.
+- When fine-tuning (``finetuning: True``), abICS runs the pretrained model once
+  on the training structures. It fits a correction to the difference between
+  the target and predicted energies per atom and adds it to the pretrained AtomRef.
+
+.. note::
+
+   **Residual fitting during fine-tuning is experimental.** We have not seen
+   an improvement in prediction accuracy so far. In our fixed-composition
+   MgAl₂O₄ benchmark with Orb reference energies, fitting the correction increased
+   the error in energy differences on held-out structures. For fine-tuning,
+   we recommend keeping the default (``fit_atomref: False``) unless you verify
+   an improvement on your own data.
+
+Leave ``fit_atomref`` commented out to use the default for the chosen training
+mode. Setting it to ``False`` keeps CHGNet's initial reference energies.
+AtomRef stays fixed during neural network training and its contribution is
+included in the saved model's predictions.
+
+The training log reports the rank of the composition matrix when fitting AtomRef.
+At fixed composition the rank is one, so only the average reference energy for
+that composition is determined. For grand-canonical sampling, include the
+intended composition changes in the training data and check energy differences
+for those moves on separate structures.
 
 The procedure of model training and sampling is the same as aenet.

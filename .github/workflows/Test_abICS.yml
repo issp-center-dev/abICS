@@ -92,6 +92,7 @@ jobs:
                             sh ./run.sh ;;
         SamplingCHGNet ) cd tests/integration/sampling_chgnet
                          sh ./install_chgnet.sh
+                         (cd ../../.. && python -m unittest tests.test_chgnet_trainer)
                          sh ./run.sh ;;
         SamplingMace ) cd tests/integration/sampling_mace
                        sh ./install_mace.sh

@@ -125,6 +125,44 @@ def structure_from_XSF(input_string: str):
     return s
 
 
+def write_training_xsf(path, structure: Structure, energy: float, *, latgas_mode):
+    """Write a training structure, retaining supplied forces only off lattice."""
+    from ase import Atoms, io
+    from ase.calculators.singlepoint import SinglePointCalculator
+
+    atoms = Atoms(
+        symbols=[site.specie.symbol for site in structure],
+        positions=structure.cart_coords,
+        cell=structure.lattice.matrix,
+        pbc=True,
+    )
+    # Relaxed forces do not belong to the mapped on-lattice coordinates.
+    if not latgas_mode and "forces" in structure.site_properties:
+        forces = np.asarray(structure.site_properties["forces"], dtype=float)
+        if forces.shape != (len(atoms), 3) or not np.isfinite(forces).all():
+            raise ValueError(f"Invalid reference forces for {path}")
+        # ASE handles the conversion between eV/Å and XSF force units.
+        atoms.calc = SinglePointCalculator(atoms, forces=forces)
+    with open(path, "w") as f:
+        f.write(f"# total energy = {energy} eV\n\n")
+        io.write(f, atoms, format="xsf")
+
+
+def read_training_xsf(xsf):
+    """Read the total energy and any force labels stored in the XSF file."""
+    from ase import io
+    from ase.calculators.singlepoint import SinglePointCalculator
+
+    atoms = io.read(xsf)
+    with open(xsf) as f:
+        energy = float(f.readline().split()[4])
+    if not np.isfinite(energy):
+        raise ValueError(f"Non-finite reference energy in {xsf}")
+    forces = atoms.get_forces() if atoms.calc is not None else None
+    atoms.calc = SinglePointCalculator(atoms, energy=energy, forces=forces)
+    return atoms
+
+
 def backup_solver_inputs(params, mc_dir):
     """Save the inputs actually used for this active-learning iteration."""
     if params.checkpoint is not None:
