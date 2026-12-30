@@ -20,6 +20,7 @@
 # ----------
 
 import unittest
+from unittest.mock import patch
 
 import os,sys
 import numpy as np
@@ -693,6 +694,73 @@ class TestGrandCanonical(unittest.TestCase):
             model.trialstep(config, config.energy)
 
     #----------------
+    def test_canonical_mc_preserves_trial_energy(self):
+        from abics.sampling.mc import CanonicalMonteCarlo
+
+        # Reconstructing 0.1 as 0.9 + (0.1 - 0.9) gives 0.09999999999999998.
+        for grandcanonical in (False, True):
+            with self.subTest(grandcanonical=grandcanonical):
+                model, config = self.make_canonical_model_config(
+                    [["A", "B"]], [[1, 23]]
+                )
+                # Exchange moves keep the chemical potential term constant.
+                model.enable_grandcanonical = grandcanonical
+                config.chemical_potential = [{"species": ["A"], "mu": 0.25}]
+                shift = 0.25 if grandcanonical else 0.0
+                config.internal_energy = 0.9
+                config.energy = 0.9 - shift
+                mc = CanonicalMonteCarlo(model, 1.0, config)
+                mc.energy = config.energy
+                with patch.object(model, "_calc_energy", return_value=0.1) as calc:
+                    mc.MCstep()
+                    calc.assert_called_once()
+                self.assertEqual(mc.naccepted, 1)
+                self.assertEqual(mc.energy, 0.1 - shift)
+                self.assertEqual(mc.energy, config.energy)
+                self.assertEqual(config.internal_energy, 0.1)
+
+    def test_canonical_mc_recovers_from_infinite_energy(self):
+        from abics.sampling.mc import CanonicalMonteCarlo
+
+        model, config = self.make_canonical_model_config([["A", "B"]], [[12, 12]])
+        config.energy = config.internal_energy = np.inf
+        mc = CanonicalMonteCarlo(model, 1.0, config)
+        mc.energy = model.energy(config)
+        with patch.object(model, "_calc_energy", side_effect=[-2.0, -1.0]):
+            mc.MCstep()
+            self.assertEqual(mc.energy, -2.0)
+            self.assertEqual(config.energy, -2.0)
+            # The next move costs +1. Staying on the infinite-energy path
+            # would instead use -1 as dE and accept the move unconditionally.
+            with patch.object(random, "random", return_value=0.5):
+                mc.MCstep()
+        self.assertEqual(mc.naccepted, 1)
+        self.assertEqual(mc.energy, -2.0)
+        self.assertEqual(config.energy, -2.0)
+
+    def test_newconfig_accepts_plain_trial_tuple(self):
+        model, config = self.make_canonical_model_config([["A", "B"]], [[12, 12]])
+        trial = (config.structure, config.structure_norel, config.defect_sublattices,
+                 -0.15, 0.1)
+        model.newconfig(config, trial)
+        self.assertEqual(config.energy, -0.15)
+        self.assertEqual(config.internal_energy, 0.1)
+
+    def test_canonical_mc_keeps_energy_on_rejection(self):
+        from abics.sampling.mc import CanonicalMonteCarlo
+
+        model, config = self.make_canonical_model_config([["A", "B"]], [[12, 12]])
+        mc = CanonicalMonteCarlo(model, 1.0, config)
+        mc.energy = config.energy
+        with patch.object(model, "_calc_energy", return_value=1.0), patch.object(
+            random, "random", return_value=0.5
+        ):
+            mc.MCstep()
+        self.assertEqual(mc.naccepted, 0)
+        self.assertEqual(mc.energy, 0.0)
+        self.assertEqual(mc.energy, config.energy)
+
+    #----------------
     def test_canonical_mc_counts_failed_trials(self):
         # a model whose trialstep cannot propose a move (dW = NaN) must be
         # counted in nfail and never accepted by CanonicalMonteCarlo
@@ -712,6 +780,7 @@ class TestGrandCanonical(unittest.TestCase):
         self.assertEqual(mc.ntrials, 10)
         self.assertEqual(mc.naccepted, 0)
         self.assertEqual(mc.nfail, 10)
+        self.assertEqual(mc.energy, 0.0)
 
     #----------------
     def test_canonical_mc_accepts_two_value_trialstep(self):
@@ -733,6 +802,7 @@ class TestGrandCanonical(unittest.TestCase):
         self.assertEqual(mc.naccepted, 5)
         self.assertEqual(mc.nfail, 0)
         self.assertEqual(mc.config, "new")
+        self.assertEqual(mc.energy, -5.0)
 
     #----------------
     def test_gc_failed_trial_returns_nan_weight(self):
@@ -758,6 +828,47 @@ class TestGrandCanonical(unittest.TestCase):
         self.assertIn(('remove', 'nochoice', True), results)
         self.assertIn(('add', 'ok', False), results)
         self.assertTrue(all(is_nan == (res == 'nochoice') for mode, res, is_nan in results))
+
+    #----------------
+    def test_rxmc_reload_restores_grand_canonical_energy(self):
+        import tempfile
+        from io import StringIO
+        from mpi4py import MPI
+        from abics.applications.latgas_abinitio_interface.default_observer import DefaultObserver
+        from abics.sampling.mc import CanonicalMonteCarlo
+        from abics.sampling.rxmc import TemperatureRX_MPI
+
+        def sampler(initial):
+            return TemperatureRX_MPI(
+                MPI.COMM_SELF, CanonicalMonteCarlo, model, [initial], [1.0]
+            )
+
+        model, config = self.make_canonical_model_config([["A", "B"]], [[1, 23]])
+        model.enable_grandcanonical = True
+        config.chemical_potential = [{"species": ["A"], "mu": 0.25}]
+        config.internal_energy = 0.1
+        config.energy = None
+        rx = sampler(config)
+        rx.mycalc.energy = model.energy(config)
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp.name)
+        os.mkdir("0")
+        os.chdir("0")
+        observer = DefaultObserver(MPI.COMM_SELF)
+        rx.obs_save.append(observer.observe(rx.mycalc, StringIO(), lprint=False))
+        rx.Trank_hist.append(0)
+        rx.kT_hist.append(1.0)
+        rx.save(save_obs=True, subdirs=True)
+        os.chdir("..")
+
+        restored = sampler(None)
+        restored.reload()
+        self.assertEqual(restored.mycalc.energy, -0.15)
+        self.assertEqual(restored.mycalc.energy, restored.mycalc.config.energy)
+        np.testing.assert_array_equal(restored.obs_save0, [[0.1, -0.15]])
 
     #----------------
     def test_write_acceptance_ratio(self):

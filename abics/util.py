@@ -224,3 +224,23 @@ def makedirs_on_all_nodes(comm, path, exist_ok=False):
         raise RuntimeError(f"Cannot create directory {path}: {error}")
     if not exists_on_all_nodes(comm, path):
         raise RuntimeError(f"Directory is not visible: {path}")
+
+
+_GLOBAL_RNG = None
+
+
+def global_rng() -> np.random.Generator:
+    """A numpy Generator that draws from the global state of numpy.random.
+
+    The Generator and the legacy functions (numpy.random.random, numpy.random.seed, ...) share one state:
+    numbers drawn through either advance it, seeding with numpy.random.seed acts on both, and the state saved
+    with numpy.random.get_state covers both. The Generator can be passed to code compiled with numba.
+    """
+    global _GLOBAL_RNG
+    if _GLOBAL_RNG is None:
+        if hasattr(np.random, "get_bit_generator"):       # numpy >= 1.24
+            bitgen = np.random.get_bit_generator()
+        else:
+            bitgen = np.random.mtrand._rand._bit_generator
+        _GLOBAL_RNG = np.random.Generator(bitgen)
+    return _GLOBAL_RNG

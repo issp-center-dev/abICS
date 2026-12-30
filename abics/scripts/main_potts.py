@@ -42,7 +42,7 @@ def main_potts(params_root: MutableMapping):
     nspins = typing.cast(int, np.prod(Ls))
     write_node = True
 
-    model = Potts()
+    model = Potts(multistep=param_config.get("multistep", True))
     sampler_type = params_root["sampling"].get("sampler", "RXMC")
     if sampler_type == "RXMC":
         rxparams = RXParams.from_dict(params_root["sampling"])
