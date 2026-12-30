@@ -221,3 +221,115 @@ class TestNativeReferences(unittest.TestCase):
         self.assertEqual([s.species_string for s in final], ["Al", "Mg", "O"])
         np.testing.assert_allclose(np.loadtxt("AL1/0/relax_max.dat")[:, 1], 0.01)
         self.assertTrue(Path("AL1/convergence.dat").exists())
+
+    def batch(self, size=3):
+        self.root["mlref"]["batch"] = dict(backend="torchsim", size=size)
+        backend = Mock(info={"backend": "torchsim", "dtype": "float64"}, stats={})
+        context = patch.object(mlip, "_batch_backend", return_value=backend)
+        context.start()
+        self.addCleanup(context.stop)
+        return backend
+
+    def test_batch_preflight(self):
+        ref = self.root["mlref"]
+        for invalid in (False, {}, {"backend": "ase"}, {"backend": "torchsim", "workers": 4},
+                        *[{"backend": "torchsim", "size": n} for n in (0, -1, True, "3", 2.5)]):
+            ref["batch"] = invalid
+            with self.subTest(batch=invalid), self.assertRaisesRegex(ValueError, "mlref.batch"):
+                self.step()
+        ref["batch"] = {"backend": "torchsim"}
+        for solver in ("chgnet", "user"):
+            self.options["type"] = solver
+            with self.assertRaisesRegex(ValueError, "SevenNet or MACE"):
+                self.step()
+        self.options["type"] = "mace"
+        base = self.root["config"]["base_structure"][0]
+        for cell, flags in ((True, [False] * 3), (False, [False, True, False])):
+            self.options["relax_cell"] = cell
+            base["relaxation"] = [flags] * len(base["coords"])
+            with self.assertRaisesRegex(ValueError, "ASE"):
+                self.step()
+        ref["exec_mode"] = "staged"
+        with self.assertRaisesRegex(SystemExit, "integrated"):
+            activelearn.main_impl(self.root)
+        self.assertFalse(Path("AL0").exists())
+
+    def test_batch_across_replicas_and_retry_one(self):
+        backend = self.batch()
+        self.root["mlref"].update(nreplicas=2, integrated={"retries": 1})
+        self.options["ignore_species"] = ["Mg"]
+        calls = []
+
+        def calculate(structures):
+            calls.append([s.copy() for s in structures])
+            for s in structures:
+                self.assertNotIn("Mg", s.symbol_set)
+            if len(calls) == 1:
+                a, b, c = structures
+                return [(1, a, []), RuntimeError("unconverged"), (3, c, [])]
+            return [(2 if len(calls) == 2 else 4, structures[0], [])]
+
+        backend.calculate.side_effect = calculate
+        self.step()
+        backend.load.assert_called_once()
+        mlip.create_solver.assert_not_called()
+        self.assertEqual(list(map(len, calls)), [3, 1, 1])
+        np.testing.assert_array_equal(calls[0][1].cart_coords, calls[1][0].cart_coords)
+        self.assertEqual(backend.stats["retries"], 1)
+        for r in range(2):
+            data = np.loadtxt(f"AL0/{r}/energy_corr.dat")
+            np.testing.assert_equal(data[:, 1:], [[1 + 2*r, 0], [2 + 2*r, 1]])
+            self.assertIn("Mg", Structure.from_file(f"AL0/{r}/structure.0.vasp").symbol_set)
+
+    def test_batch_resume_after_partial_failure(self):
+        backend = self.batch()
+        ref = self.root["mlref"]
+        ref["ndata"] = 3
+        backend.calculate.side_effect = lambda group: [
+            (e, s, []) for e, s in zip([float("nan"), 2, float("inf")], group)
+        ]
+        with self.assertRaises(integrated.IntegratedStepError):
+            self.step()
+        self.assertFalse(Path("ALloop.progress").exists())
+        self.assertFalse(Path("AL0/0/energy_corr.dat").exists())
+        marker = Path("AL0/0/input1/baseinput0") / integrated.DONE_MARKER
+        self.assertEqual(list(Path("AL0").rglob(integrated.DONE_MARKER)), [marker])
+        del ref["batch"]
+        with self.assertRaisesRegex(ValueError, "Incompatible"):
+            self.step()
+        ref["batch"] = {"backend": "torchsim"}  # default size 1
+        values = iter([1, 3])
+        backend.calculate.side_effect = lambda group: [(next(values), group[0], [])]
+        self.step()
+        np.testing.assert_equal(np.loadtxt("AL0/0/energy_corr.dat")[:, 1], [1, 2, 3])
+        self.assertEqual(backend.calculate.call_count, 3)
+        Path("ALloop.progress").unlink()
+        backend.load.reset_mock()
+        self.step()
+        backend.load.assert_not_called()
+
+    def test_batch_split_and_interrupted_write(self):
+        backend = self.batch()
+        sizes = []
+
+        def calculate(group):
+            sizes.append(len(group))
+            if len(group) > 1:
+                raise MemoryError("simulated out of memory")
+            return [(1, group[0], [])]
+
+        backend.calculate.side_effect = calculate
+        write = mlip._write_json
+
+        def interrupt(path, data):
+            if path.name == "result.json" and "input0" in path.parts:
+                raise OSError("interrupted")
+            write(path, data)
+
+        with patch.object(mlip, "_write_json", interrupt), self.assertRaises(integrated.IntegratedStepError):
+            self.step()
+        self.assertEqual(backend.stats["splits"], 1)
+        self.assertEqual(sizes, [2, 1, 1])
+        self.assertFalse((Path("AL0/0/input0/baseinput0") / integrated.DONE_MARKER).exists())
+        self.step()
+        self.assertEqual(sizes, [2, 1, 1, 1])

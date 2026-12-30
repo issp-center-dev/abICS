@@ -147,3 +147,30 @@ jobs:
         python -c "import importlib.util; assert all(importlib.util.find_spec(p) is None for p in ('torch', 'torch_sim', 'orb_models'))"
         python -m unittest -v tests.test_umlp_example
 
+  torchsim-reference:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        include:
+          - solver: sevennet
+            package: sevenn==0.13.0
+          - solver: mace
+            package: mace-torch==0.3.17
+    env:
+      OMP_NUM_THREADS: "1"
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install TorchSim and one reference model
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libopenmpi-dev openmpi-bin
+        python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+        python -m pip install . ase==3.29.0 torch-sim-atomistic==0.6.0 '${{ matrix.package }}'
+    - name: Check batching and compare with ASE
+      run: |
+        python -m unittest -v tests.test_activelearn_torchsim tests.test_activelearn_mlip
+        if [ "${{ matrix.solver }}" = mace ]; then abics_download_model mace small; fi
+        python tests/integration/check_torchsim.py "${{ matrix.solver }}"

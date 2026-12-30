@@ -29,9 +29,26 @@ def native_reference(mlref):
     return mlref.get("solver", {}).get("type", "").lower() in MLIP_SOLVERS
 
 
+def reference_batch_size(mlref):
+    """Return None for ordinary execution or the TorchSim system limit."""
+    if "batch" not in mlref:
+        return None
+    batch = mlref["batch"]
+    if not isinstance(batch, dict) or set(batch) - {"backend", "size"}:
+        raise ValueError("[mlref.batch] accepts only backend and size")
+    if batch.get("backend") != "torchsim":
+        raise ValueError('[mlref.batch] requires backend = "torchsim"')
+    if mlref.get("solver", {}).get("type", "").lower() not in ("sevennet", "mace"):
+        raise ValueError("[mlref.batch] requires a SevenNet or MACE reference")
+    size = batch.get("size", 1)
+    if type(size) is not int or size < 1:
+        raise ValueError("[mlref.batch] size must be a positive integer")
+    return size
+
+
 @dataclass
 class RelaxationStage:
-    """Settings for one ASE optimizer run."""
+    """Settings for one optimizer run."""
 
     optimizer: str = "BFGS"
     fmax: float = 0.02

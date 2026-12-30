@@ -251,3 +251,59 @@ libEnsemble, ユーザー定義の Python 関数は不要です.
 ``AL<n>/mlip.json`` にはモデル, 設定, 入力の識別情報が記録されます.
 各配置について変位を加える前の ``initial.vasp`` と実際の入力 ``baseinput0/input.json`` が保存されます.
 未完了の計算は変位を再度加えずに保存した入力からやり直します.
+
+TorchSim で複数の構造をまとめて計算する
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+デフォルトでは ASE で構造を 1 つずつ計算します. SevenNet と MACE では
+TorchSim を使い, 1 台のデバイスで複数の構造をまとめて計算できます.
+使用するソルバーと PyTorch をインストールした Python 3.12 の環境で
+``python -m pip install torch-sim-atomistic==0.6.0`` を実行し,
+上の入力例に次の表を追加してください.
+
+.. code-block:: toml
+
+   [mlref.batch]
+   backend = "torchsim"
+   size = 8
+
+``exec_mode = "integrated"`` のまま, 同じ ``abics_mlref`` または ``abics_al``
+コマンドを実行します. モデル, デバイス, 緩和条件は引き続き ``[mlref.solver]``
+で設定します. この例では全レプリカの 40 配置を 8 配置ずつ 5 組に分けて計算します.
+サンプリングに使う MPI プロセス数は変わりません.
+
+``size`` は一度に計算する構造数の上限で, 正の整数を指定します (デフォルトは 1).
+大きくしても速くなるとは限らないため, GPU メモリが限られる場合は小さい値から試してください.
+``AL<n>/batch.json`` には指定した上限, 実際に同時に計算した構造数の最大値
+(``max_systems``), モデルの呼び出し回数, 分割回数, 再試行数を記録します.
+計算中に例外が発生するとバッチを二分して原因となる構造を切り分けます.
+``[mlref.integrated]`` の ``retries`` に従って再試行するのは失敗した構造だけです.
+再開時に ``size`` を小さくしても, 計算済みの結果は再利用できます.
+バックエンド, モデル, アクセラレータは変更しないでください.
+
+静的計算のほか, FIRE, BFGS, LBFGS を使った緩和や多段階緩和が可能です.
+収束は構造ごとに判定します. 各段階のステップ数と最大力は ``baseinput0/stdout``
+で確認できます. セルを緩和する場合はセルに働く力も収束判定に含めます.
+原子を固定する場合は ``relax_cell = false`` としてください.
+一部の座標成分だけを固定する場合や CHGNet を使う場合は, ``[mlref.batch]``
+を省略して ASE を使います. 数値精度や最適化の経路の違いにより, 緩和後のエネルギーが
+ASE と異なることがあります.
+
+SevenNet の高速化 (任意)
+"""""""""""""""""""""""""""""""
+
+CUDA 環境では, `SevenNet が対応するアクセラレータ <https://sevennet.readthedocs.io/en/stable/user_guide/accelerator.html>`_
+を 1 つ選んでインストールし, 有効にできます. 例えば SevenNet 0.13.0 と
+CUDA 12 版の PyTorch を使う場合, ``sevenn[cueq12]==0.13.0`` をインストールして
+次のように実行します.
+
+.. code-block:: console
+
+   $ export SEVENNET_ENABLE_CUEQ=1
+   $ abics_mlref input.toml
+
+OpenEquivariance の場合は代わりに ``SEVENNET_ENABLE_OEQ=1``,
+FlashTP の場合は ``SEVENNET_ENABLE_FLASH=1`` を設定してください.
+どれも設定しなければ標準の計算方法を使います. この設定は ASE と TorchSim の
+どちらで SevenNet の参照計算を行う場合にも有効です. 初回はカーネルのコンパイルに
+数分かかる場合があります. 実際に使う構造で計算時間を比較してバッチサイズを決めてください.

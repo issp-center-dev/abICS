@@ -250,3 +250,60 @@ If evaluation stops, rerun the same command with unchanged inputs.
 ``AL<n>/mlip.json`` identifies the model, settings and inputs. Each configuration
 keeps its unperturbed ``initial.vasp`` and the actual solver input in ``baseinput0/input.json``.
 Incomplete results are recalculated from that input without a second perturbation.
+
+Evaluating several structures at once with TorchSim
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+By default, abICS uses ASE to evaluate one structure at a time. For SevenNet
+or MACE, you can use TorchSim to evaluate several structures together on one
+device. In a Python 3.12 environment with the solver and PyTorch installed,
+run ``python -m pip install torch-sim-atomistic==0.6.0``. Add the following
+table to the example above.
+
+.. code-block:: toml
+
+   [mlref.batch]
+   backend = "torchsim"
+   size = 8
+
+Keep ``exec_mode = "integrated"`` and run the same ``abics_mlref`` or
+``abics_al`` command. The model, device and relaxation settings remain in
+``[mlref.solver]``. The 40 configurations in this example are initially
+grouped into five batches of eight across replicas. The number of MPI
+processes for sampling stays the same.
+
+``size`` is a positive integer and defaults to 1. Start small if GPU memory
+is limited. Larger batches can use more memory without improving speed.
+``AL<n>/batch.json`` records the requested size, the largest number of systems
+in a model call (``max_systems``), the number of calls, splits and retries.
+If a batch raises an exception, abICS splits it in half to isolate failures.
+Only failed structures use the retry budget in ``[mlref.integrated]``.
+You can reduce ``size`` on restart. Keep the backend, model and accelerator
+unchanged to reuse completed results.
+
+TorchSim supports static calculations and FIRE, BFGS and LBFGS relaxation,
+including multiple stages. Each structure stops independently. Check
+``baseinput0/stdout`` for the step count and maximum force of each stage.
+With a variable cell the convergence test includes cell forces. To fix
+whole atoms, set ``relax_cell = false``. For partial Cartesian constraints
+or CHGNet, omit ``[mlref.batch]`` to use ASE. Differences in arithmetic
+and optimizer trajectories can lead to different relaxed energies.
+
+Optional SevenNet acceleration
+""""""""""""""""""""""""""""""""""""
+
+On a CUDA device, you can enable one of the
+`SevenNet accelerators <https://sevennet.readthedocs.io/en/stable/user_guide/accelerator.html>`_
+after installing it. For instance, with SevenNet 0.13.0 and a CUDA 12 build
+of PyTorch, install ``sevenn[cueq12]==0.13.0`` and run
+
+.. code-block:: console
+
+   $ export SEVENNET_ENABLE_CUEQ=1
+   $ abics_mlref input.toml
+
+For OpenEquivariance or FlashTP, use ``SEVENNET_ENABLE_OEQ=1`` or
+``SEVENNET_ENABLE_FLASH=1`` instead. Leave all three unset to use the
+default kernels. These variables apply to both SevenNet reference paths.
+Keep in mind that the first calculation may spend several minutes compiling
+kernels. Compare timings on your own structures before choosing a batch size.

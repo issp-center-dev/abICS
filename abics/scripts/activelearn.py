@@ -120,6 +120,8 @@ def main_impl(params_root: MutableMapping):
         logger.error(f"Unknown [mlref] exec_mode = '{exec_mode}' (use 'staged' or 'integrated')")
         sys.exit(1)
 
+    if "batch" in params_root["mlref"]:
+        sys.exit('For [mlref.batch] set [mlref] exec_mode = "integrated" and run without mpiexec.')
     if native_reference(params_root["mlref"]):
         sys.exit('For native MLIP references set [mlref] exec_mode = "integrated" and run without mpiexec.')
 

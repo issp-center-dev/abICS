@@ -66,7 +66,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from abics import __version__
-from .params import native_reference
+from .params import native_reference, reference_batch_size
 from abics.applications.latgas_abinitio_interface import activelearn as al
 from abics.applications.latgas_abinitio_interface.activelearn_integrated import (
     IntegratedStepError,
@@ -809,6 +809,8 @@ def write_model_metadata(
     reference_info = {key: reference.get(key) for key in ("type", "base_input_dir", "perturb")}
     if native_reference(mlref):
         reference_info = dict(reference)
+        if "batch" in mlref:
+            reference_info["batch"] = mlref["batch"]
         models = {}
         for n in range(trained_on + 1):
             manifest = os.path.join(rootdir, f"AL{n}", "mlip.json")
@@ -885,6 +887,7 @@ def run_driver(
     section when given.  Raises :class:`DriverError` when a stage fails or
     the directory is in an inconsistent state.
     """
+    reference_batch_size(params_root.get("mlref", {}))
     if not native_reference(params_root.get("mlref", {})):
         require_libensemble()
     if launched_by_mpi():

@@ -62,7 +62,7 @@ from pymatgen.core import Structure
 from abics.applications.latgas_abinitio_interface import activelearn as al
 from abics.applications.latgas_abinitio_interface.base_solver import create_solver
 from abics.applications.latgas_abinitio_interface.defect import DFTConfigParams, defect_config
-from .params import ALParams, DFTParams, TrainerParams, native_reference
+from .params import ALParams, DFTParams, TrainerParams, native_reference, reference_batch_size
 from abics.mlref import RefParams
 
 logger = logging.getLogger("main")
@@ -657,6 +657,7 @@ def run_integrated_step(params_root) -> int:
 
     rxparams = RefParams.from_dict(params_root["mlref"])
     options = params_root["mlref"].get("integrated", {})
+    batch_size = reference_batch_size(params_root["mlref"])
     native = native_reference(params_root["mlref"])
     ip = IntegratedParams.from_dict(options)
     alparams = ALParams.from_dict(params_root["mlref"]["solver"])
@@ -734,7 +735,7 @@ def run_integrated_step(params_root) -> int:
     # --- configurations and solver inputs ----------------------------------
     tasks: List[ReferenceTask] = []
     if native:
-        evaluator = MLIPReferences(alparams, params_root, aldir, candidates_by_replica)
+        evaluator = MLIPReferences(alparams, params_root, aldir, candidates_by_replica, batch_size, configparams)
     elif os.path.isfile(os.path.join(aldir, "mlip.json")):
         raise ValueError(f"{aldir} was prepared with a native MLIP, not an external solver")
     if os.path.isdir(aldir):
