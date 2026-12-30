@@ -562,32 +562,43 @@ FIRE 法の後に BFGS 法を実行する例は :doc:`../inputfiles/parameter_so
    vac_map = []
    restart = false
 
-また、MACEのインプットファイル ``input.yaml`` を ``mace_train_input/train`` ディレクトリに作成します。
-ここではコマンドmace_run_trainのインプットファイルを作成しています。
-各パラメータの詳しい説明はMACEのドキュメントを参照してください。
+``mace_train_input/train/input.yaml`` で ``mace_run_train`` の設定を指定します。
+以下の例では、構造緩和後のエネルギーを使って MACE-MP の small モデルをファインチューニングします。
+ファインチューニングと一からの学習は、どちらも ``mace-torch`` 0.3.17 で動作を確認しました。
 
 .. code-block:: yaml
 
    name: spinel
    foundation_model: "small"
+   multiheads_finetuning: False
+   E0s: estimated
    seed: 2024
    train_file: structure.xyz
-   swa: yes
-   start_swa: 1200
    max_num_epochs: 5
    device: cpu
-   E0s:
-     8: -2042.0
-     12: -1750.0
-     13: -1750.0
    energy_weight: 1.0
    forces_weight: 0.0
    stress_weight: 0.0
-   multiheads_finetuning: False
 
-最近の MACE では、 ``foundation_model`` を指定すると基盤モデルの学習データ (Materials Project) も
-あわせて学習するマルチヘッドのファインチューニングが既定になっており、CPU では非常に時間がかかります。
-上の例では ``multiheads_finetuning: False`` として、用意したデータのみでファインチューニングしています。
+``multiheads_finetuning: False`` を指定すると、用意したデータだけでファインチューニングします。
+これにより、Materials Project のデータもあわせて学習する計算コストを省けます。
+
+``E0s`` は元素ごとの基準エネルギーを指定するパラメータです。
+以下のどちらの方法でも、MACE は訓練用に分けたデータだけを使って基準エネルギーを求めます。
+
+- **ファインチューニングする場合** は、上の例のように ``E0s: estimated`` を指定します。
+  MACE は訓練データのエネルギーと学習済みモデルの予測値との差にフィットするように、
+  学習済みモデルの基準エネルギーを補正します。
+- **一から学習する場合** は、``foundation_model`` と ``multiheads_finetuning`` の行を削除し、
+  ``E0s: estimated`` を ``E0s: average`` に変更します。
+  MACE は訓練データのエネルギーに基準エネルギーを直接フィットします。
+
+組成が一定の場合、その組成における基準エネルギーの総和だけが決まり、元素ごとの値は一意に決まりません。
+どちらの場合も、学習したモデルでサンプリングするために ``use_pretrained = false`` のままにしてください。
+
+この例では動作確認のため、学習を 5 エポックに設定しています。
+サンプリングを始める前に、学習に使っていない構造間のエネルギー差の予測精度を確認し、
+必要に応じて学習条件を調整してください。その他の学習設定は MACE のドキュメントを参照してください。
 
 モデル学習、サンプリングの方法に関してはaenetと同様です。
 

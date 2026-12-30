@@ -560,32 +560,45 @@ and with ``relax = true`` (the default) the relaxation may not converge.
    vac_map = []
    restart = false
 
-Also, create the MACE input file ``input.yaml`` in the ``mace_train_input/train`` directory.
-This is the input file for the ``mace_run_train`` command;
-see the MACE documentation for details of each parameter.
+Edit ``mace_train_input/train/input.yaml`` to configure ``mace_run_train``.
+The example below fine-tunes the small MACE-MP model on relaxed energies.
+We tested both fine-tuning and training from scratch with ``mace-torch`` 0.3.17.
 
 .. code-block:: yaml
 
    name: spinel
    foundation_model: "small"
+   multiheads_finetuning: False
+   E0s: estimated
    seed: 2024
    train_file: structure.xyz
-   swa: yes
-   start_swa: 1200
    max_num_epochs: 5
    device: cpu
-   E0s:
-     8: -2042.0
-     12: -1750.0
-     13: -1750.0
    energy_weight: 1.0
    forces_weight: 0.0
    stress_weight: 0.0
-   multiheads_finetuning: False
 
-With recent versions of MACE, specifying ``foundation_model`` by default enables multi-head fine-tuning,
-which also trains on the data of the foundation model (Materials Project) and is very slow on a CPU.
-The example above sets ``multiheads_finetuning: False`` to fine-tune on the prepared data only.
+Setting ``multiheads_finetuning: False`` limits fine-tuning to your own data.
+This avoids the extra cost of training on Materials Project data as well.
+
+``E0s`` sets the reference energy for each element. MACE fits these values
+using only the training split.
+
+- **Fine-tuning** — With ``E0s: estimated``, MACE corrects the pretrained
+  reference energies by fitting the differences between the training
+  energies and the pretrained model's predictions.
+- **Training from scratch** — Remove ``foundation_model`` and
+  ``multiheads_finetuning``, then change ``E0s: estimated`` to ``E0s: average``.
+  MACE fits the reference energies directly to the training energies.
+
+At fixed composition, the data determine only the combined reference
+energy for that composition. The individual values are not unique.
+Keep ``use_pretrained = false`` in both cases so that abICS samples with
+the model you trained.
+
+Five epochs are enough to check the workflow. Before sampling, check the
+accuracy of energy differences on held-out structures and adjust the training
+settings as needed. See the MACE documentation for other training options.
 
 The procedure of model training and sampling is the same as aenet.
 
