@@ -22,7 +22,7 @@ One non-MPI process runs the whole active-learning loop::
     AL0 (abics_mlref, integrated) -> train -> MC0 -> AL1 -> train -> MC1 -> ...
 
 until ``[al] max_iterations`` Monte Carlo runs exist.  The reference-data
-step runs in this process through libEnsemble
+step runs in this process with a native MLIP or through libEnsemble
 (:func:`~abics.applications.latgas_abinitio_interface.activelearn_integrated.run_integrated_step`);
 training and sampling are started as child processes with the commands
 given in the ``[al]`` section, so that the MPI launcher of the machine
@@ -66,6 +66,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from abics import __version__
+from .params import native_reference
 from abics.applications.latgas_abinitio_interface import activelearn as al
 from abics.applications.latgas_abinitio_interface.activelearn_integrated import (
     IntegratedStepError,
@@ -804,6 +805,17 @@ def write_model_metadata(
             accuracy_note += f"is evaluated in {evaluated_in}"
         else:
             accuracy_note += "has not been evaluated (set [al] evaluate_final_model = true to add that step)"
+    reference = mlref.get("solver", {})
+    reference_info = {key: reference.get(key) for key in ("type", "base_input_dir", "perturb")}
+    if native_reference(mlref):
+        reference_info = dict(reference)
+        models = {}
+        for n in range(trained_on + 1):
+            manifest = os.path.join(rootdir, f"AL{n}", "mlip.json")
+            if os.path.isfile(manifest):
+                with open(manifest) as f:
+                    models[f"AL{n}"] = json.load(f)["model"]
+        reference_info["models"] = models
     metadata = {
         "abics_version": __version__,
         "written": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -817,11 +829,7 @@ def write_model_metadata(
             # rows of energy_corr.dat of the steps the model was trained on; abics_train may
             # drop configurations it cannot map, so this is an upper bound of the training-set size
             "reference_configurations": count_reference_data(rootdir, trained_on),
-            "reference_solver": {
-                "type": mlref.get("solver", {}).get("type"),
-                "base_input_dir": mlref.get("solver", {}).get("base_input_dir"),
-                "perturb": mlref.get("solver", {}).get("perturb"),
-            },
+            "reference_solver": reference_info,
             "mlref_seed": mlref.get("seed", 0),
             "trainer": {
                 "type": train.get("type"),
@@ -877,7 +885,8 @@ def run_driver(
     section when given.  Raises :class:`DriverError` when a stage fails or
     the directory is in an inconsistent state.
     """
-    require_libensemble()
+    if not native_reference(params_root.get("mlref", {})):
+        require_libensemble()
     if launched_by_mpi():
         raise DriverError("abics_al must not be run under mpiexec/mpirun/srun: it launches the stages itself")
     for section in ("sampling", "mlref", "train", "config"):

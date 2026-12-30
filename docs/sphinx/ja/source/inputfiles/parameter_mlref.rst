@@ -3,10 +3,9 @@
 [mlref] セクション
 -------------------------------
 
-MC計算の結果から原子配置のみを取り出す際のオプションを設定します.
-例えばニューラルネットワークモデルの精度評価と訓練データの拡張などに利用します.
-
-以下のようなファイルフォーマットをしています.
+格子上モデルの訓練と精度評価に使う参照データの作成方法を設定します.
+初回 (AL0) はランダムに作成した配置を使います. 2 回目以降は直前の
+モンテカルロ計算の各レプリカから配置を選びます.
 
   ::
   
@@ -73,20 +72,20 @@ MC計算の結果から原子配置のみを取り出す際のオプションを
 
           - "integrated"
 
-            1 回の ``abics_mlref`` 実行で, 配置の生成, ソルバーの実行, 結果の回収までを行います.
-            ソルバーは libEnsemble(``pip install libensemble``)を通じて ``abics_mlref`` 自身が
-            起動するので, ``abics_mlref`` は **mpiexec / srun を付けずに 1 プロセスで** 実行してください
-            (ジョブスクリプト内で実行する場合は, 確保したノード上でこの 1 プロセスがソルバーを
-            ``mpirun`` / ``srun`` で起動します). ``[mlref.solver]`` セクションには
-            ソルバーの実行コマンド ``path`` と ``run_scheme = "subprocess"`` が必要です.
-            ソルバーの実行は ``[mlref.integrated]`` セクションで設定します.
-            出力ファイルは staged と同じで, 中断後に再実行すると完了済みの段は再計算されません.
-            ``[log]`` セクションを指定しない場合, このモードではログを MPI を使わない方式
-            (``console = "serial"``, ``logfile_mode = "serial"``)で出力します.
-            libEnsemble はソルバーのコマンド行を空白で分割するため, 作業ディレクトリと
-            ``scratch_dir`` のパスに空白を含めることはできません.
+            各ステップで **mpiexec や srun を付けずに** ``abics_mlref input.toml`` を 1 回実行します.
+            このプロセスが配置の生成から参照計算, 結果の回収までを行います.
+            ``[log]`` を省略すると MPI を使わずにログを出力します.
+
+            SevenNet, MACE, CHGNet はこのプロセス内で実行します. 下記の設定例を参照してください.
+            外部ソルバーを使う場合は libEnsemble をインストールし (``pip install libensemble``),
+            ``[mlref.solver]`` に ``path`` と ``run_scheme = "subprocess"`` を指定します.
+            MPI での起動方法は ``[mlref.integrated]`` で設定します. libEnsemble はコマンドを
+            空白で分割するので, 作業ディレクトリと ``scratch_dir`` のパスに空白を含めないでください.
+            再実行時には完了した段階をスキップします.
 
 - ``[mlref.integrated]`` サブセクション(``exec_mode = "integrated"`` のとき)
+
+    SevenNet, MACE, CHGNet では ``retries`` のみ指定できます. 他の項目は外部ソルバー用です.
 
     -  ``nworkers``
 
@@ -195,3 +194,60 @@ MC計算の結果から原子配置のみを取り出す際のオプションを
 ..
 ..        **説明 :**  ``nsteps`` をRXMC計算で出力される配置の数（ ``[replica]`` セクションの ``nsteps/sample_frequency`` の値）のうち何ステップまでを取り出すかのステップ数、 ``sample_frequency`` を配置を抜き出してくる間隔として、 [ ``nsteps`` , ``sample_frequency`` ] のlist形式で配置を抜き出す間隔を指定します(抜き出す最初のステップ数は0に固定しています)。その配置に対応する第一原理計算ソルバーの入力ファイルが各フォルダ内に作成されます。
 
+学習済みポテンシャルで参照データを作る
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+例えば MACE で構造を緩和し, 緩和前の格子上の配置から緩和後のエネルギーを予測するように
+ænet を訓練できます. ``input.toml`` の ``[config]``, ``[train]``, ``[sampling]`` はそのまま使い,
+参照計算の設定を以下のように置き換えます. この例ではレプリカ数を 8 としています.
+
+.. code-block:: toml
+
+   [mlref]
+   exec_mode = "integrated"
+   nreplicas = 8
+   ndata = 5
+
+   [mlref.solver]
+   type = "mace"
+   pretrained = "small"
+   device = "cuda"
+   perturb = 0.01
+   relax = true
+   relax_cell = true
+
+   [[mlref.solver.relaxation_stages]]
+   optimizer = "FIRE"
+   fmax = 0.2
+   max_steps = 200
+
+   [[mlref.solver.relaxation_stages]]
+   optimizer = "BFGS"
+   fmax = 0.04
+   max_steps = 1000
+
+使用するソルバーのパッケージをインストールし, ログインノードで一度
+``abics_download_model input.toml`` を実行します. モデルの保存先は計算ノードからも
+見えるようにしてください. ジョブ内で ``abics_mlref input.toml`` を実行すると,
+モデルを一度だけ読み込み, 各レプリカ 5 配置ずつ, 計 40 配置を 1 枚の GPU で順に計算します.
+CPU を使う場合は ``device = "cpu"`` とします. ソルバーの実行ファイルや入力テンプレート,
+libEnsemble, ユーザー定義の Python 関数は不要です.
+
+``type = "sevennet"`` や ``"chgnet"`` でも同様です. ``pretrained = "small"`` の行を削除して
+デフォルトのモデルを使うか, 各ソルバーに対応するモデル名に変更してください.
+手元のファイルを使う場合は ``pretrained`` の代わりに ``use_pretrained = false`` と
+``checkpoint = "./models/my_model.model"`` (MACE の例) を指定します.
+参照計算中にモデルをダウンロードすることはありません.
+
+この例では FIRE で予備緩和し, BFGS で仕上げます. 収束が必須なのは最終段階だけです.
+構造を変えずにエネルギーを求める場合は両方の段階指定を削除し,
+``relax = false`` と ``perturb = 0.0`` を指定します. 原子の直交座標を固定する場合は
+セルも固定してください. 座標に制約がある場合, サンプリング時に出力される
+``structure_norel.*.seldyn.npy`` を VASP ファイルと一緒に保存してください.
+
+参照計算が終わったら ``abics_train input.toml`` を実行し, 通常の MPI コマンドでサンプリングします.
+``[al]`` を設定して ``abics_al input.toml`` でループ全体を実行することもできます.
+参照計算が中断した場合は, 入力を変えずに同じコマンドを再実行します.
+``AL<n>/mlip.json`` にはモデル, 設定, 入力の識別情報が記録されます.
+各配置について変位を加える前の ``initial.vasp`` と実際の入力 ``baseinput0/input.json`` が保存されます.
+未完了の計算は変位を再度加えずに保存した入力からやり直します.

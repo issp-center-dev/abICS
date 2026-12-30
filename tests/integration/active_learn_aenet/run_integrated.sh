@@ -9,9 +9,10 @@ set -e
 
 cleanup() {
   rm -f ./ALloop.progress ./rundirs.txt ./runtask.log
-  rm -rf ./AL0 ./AL1 ./MC0 ./MC1 ./aenetXSF ./train0 ./generate0 ./baseinput ./ref_staged_AL0
+  rm -rf ./AL0 ./AL1 ./MC0 ./MC1 ./aenetXSF ./train0 ./generate0 ./baseinput
 }
 
+rm -rf ./ref_staged_AL0
 cleanup
 
 # --- staged AL0 as the reference (abics_mlref -> mock solver -> abics_mlref) ---
@@ -26,9 +27,13 @@ cleanup
 sh ./AL_integrated.sh
 echo compare integrated AL0 with the staged reference
 python3 - <<'PYEOF'
-import filecmp, glob, os, sys
+import filecmp, glob, sys, toml
 bad = []
-for ref in sorted(glob.glob("ref_staged_AL0/*/structure.*.vasp") + glob.glob("ref_staged_AL0/*/energy_corr.dat")):
+params = toml.load("input.toml")["mlref"]
+files = glob.glob("ref_staged_AL0/*/structure.*.vasp") + glob.glob("ref_staged_AL0/*/energy_corr.dat")
+if len(files) != params["nreplicas"] * (params["ndata"] + 1):
+    sys.exit("Incomplete staged AL0 reference")
+for ref in sorted(files):
     new = ref.replace("ref_staged_AL0", "AL0", 1)
     if not filecmp.cmp(ref, new, shallow=False):
         bad.append(new)

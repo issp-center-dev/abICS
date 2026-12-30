@@ -105,15 +105,18 @@ jobs:
         SamplingCHGNet ) cd tests/integration/sampling_chgnet
                          sh ./install_chgnet.sh
                          (cd ../../.. && python -m unittest tests.test_chgnet_trainer)
-                         sh ./run.sh ;;
+                         sh ./run.sh
+                         OMP_NUM_THREADS=1 python ../check_mlref_mlip.py ;;
         SamplingMace ) cd tests/integration/sampling_mace
                        sh ./install_mace.sh
                        (cd ../../.. && OMP_NUM_THREADS=1 python -m unittest tests.test_mace_trainer)
-                       sh ./run.sh ;;
+                       sh ./run.sh
+                       OMP_NUM_THREADS=1 python ../check_mlref_mlip.py ;;
         SamplingSevenNet ) cd tests/integration/sampling_sevennet
                            sh ./install_sevennet.sh
                            (cd ../../.. && python -m unittest tests.test_sevennet_trainer tests.test_mlp_relaxed_structure)
-                           sh ./run.sh ;;
+                           sh ./run.sh
+                           OMP_NUM_THREADS=1 python ../check_mlref_mlip.py ;;
         * ) echo "Unknown testname";;
         esac
     # Without numba, multistep = true runs the Python kernel, so the compiled kernel is tested here in one job.

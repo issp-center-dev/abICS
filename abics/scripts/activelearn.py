@@ -48,7 +48,7 @@ from abics.applications.latgas_abinitio_interface.defect import (
     DFTConfigParams,
 )
 from abics.applications.latgas_abinitio_interface.base_solver import SolverBase, create_solver
-from abics.applications.latgas_abinitio_interface.params import ALParams, DFTParams, TrainerParams
+from abics.applications.latgas_abinitio_interface.params import ALParams, DFTParams, TrainerParams, native_reference
 from abics.applications.latgas_abinitio_interface import activelearn as al
 
 from abics.util import exists_on_all_nodes
@@ -109,8 +109,7 @@ def finish_inputs(comm, replica: int, rootdir: str, rundir_list, messages) -> No
 def main_impl(params_root: MutableMapping):
     exec_mode = params_root["mlref"].get("exec_mode", "staged")
     if exec_mode == "integrated":
-        # one non-MPI process generates the inputs, runs the solver through
-        # libEnsemble and collects the results (see activelearn_integrated)
+        # one non-MPI process generates the inputs, runs the solver and collects results
         from abics.applications.latgas_abinitio_interface.activelearn_integrated import (
             main_integrated,
         )
@@ -120,6 +119,9 @@ def main_impl(params_root: MutableMapping):
     if exec_mode != "staged":
         logger.error(f"Unknown [mlref] exec_mode = '{exec_mode}' (use 'staged' or 'integrated')")
         sys.exit(1)
+
+    if native_reference(params_root["mlref"]):
+        sys.exit('For native MLIP references set [mlref] exec_mode = "integrated" and run without mpiexec.')
 
     # imported here so that the integrated mode never initializes MPI
     from abics.sampling.mc_mpi import RX_MPI_init

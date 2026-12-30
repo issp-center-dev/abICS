@@ -22,7 +22,7 @@ In the staged mode ``abics_mlref`` only writes solver inputs and parses
 solver outputs; the solver itself is run by the user between two
 invocations.  In the integrated mode a single, non-MPI ``abics_mlref``
 process does everything for one active-learning step: it generates the
-configurations, runs the reference solver for each of them through
+configurations and evaluates a native MLIP in process, or runs an external solver through
 libEnsemble's ``MPIExecutor`` (``nworkers`` runs at a time, each with
 ``nprocs`` MPI ranks), chains the relaxation stages, retries failed
 runs, and writes the same files as the staged mode
@@ -62,7 +62,7 @@ from pymatgen.core import Structure
 from abics.applications.latgas_abinitio_interface import activelearn as al
 from abics.applications.latgas_abinitio_interface.base_solver import create_solver
 from abics.applications.latgas_abinitio_interface.defect import DFTConfigParams, defect_config
-from abics.applications.latgas_abinitio_interface.params import ALParams, DFTParams, TrainerParams
+from .params import ALParams, DFTParams, TrainerParams, native_reference
 from abics.mlref import RefParams
 
 logger = logging.getLogger("main")
@@ -650,37 +650,41 @@ def run_integrated_step(params_root) -> int:
     step cannot be run or some solver runs failed.  Used by ``abics_mlref``
     and by the ``abics_al`` driver.
     """
-    require_libensemble()
     if launched_by_mpi():
         logger.error("abics_mlref with exec_mode = 'integrated' must not be run under mpiexec/mpirun/srun:")
         logger.error("it is a single process that launches the solver runs itself.")
         raise IntegratedStepError()
 
     rxparams = RefParams.from_dict(params_root["mlref"])
-    ip = IntegratedParams.from_dict(params_root["mlref"].get("integrated", {}))
+    options = params_root["mlref"].get("integrated", {})
+    native = native_reference(params_root["mlref"])
+    ip = IntegratedParams.from_dict(options)
     alparams = ALParams.from_dict(params_root["mlref"]["solver"])
     mcparams = DFTParams.from_dict(params_root["sampling"]["solver"])
     configparams = DFTConfigParams.from_dict(params_root["config"])
     trainerparams = TrainerParams.from_dict(params_root["train"])
     sampler_type = params_root["sampling"].get("sampler", "RXMC")
-    if alparams.solver_run_scheme == "function" or not alparams.path:
-        logger.error("[mlref.solver] must give 'path' (the solver command) and run_scheme = 'subprocess'")
-        logger.error("for exec_mode = 'integrated'.")
-        raise IntegratedStepError()
-    resolve_solver_path(alparams.path)
     rootdir = os.getcwd()
-    if any(c.isspace() for c in rootdir):
-        logger.error(f"The working directory '{rootdir}' contains whitespace; libEnsemble splits the")
-        logger.error("solver command line on whitespace, so exec_mode = 'integrated' cannot be used here.")
-        raise IntegratedStepError()
+    if native:
+        from .activelearn_mlip import MLIPReferences
+
+        MLIPReferences.validate_options(options)
+    else:
+        require_libensemble()
+        if alparams.solver_run_scheme == "function" or not alparams.path:
+            logger.error("[mlref.solver] must give 'path' (the solver command) and run_scheme = 'subprocess'")
+            logger.error("for exec_mode = 'integrated'.")
+            raise IntegratedStepError()
+        resolve_solver_path(alparams.path)
+        if any(c.isspace() for c in rootdir):
+            logger.error(f"The working directory '{rootdir}' contains whitespace; libEnsemble splits the")
+            logger.error("solver command line on whitespace, so exec_mode = 'integrated' cannot be used here.")
+            raise IntegratedStepError()
 
     ndata = rxparams.ndata
     nreplicas = rxparams.nreplicas
     energy_ref_empty = trainerparams.energy_ref
     mult_now = np.prod(configparams.supercell)
-    solver = create_solver(alparams.solver, alparams)
-    solver_input = solver.input
-
     nextMC_index = newest_mc_index(rootdir)
     ALstep = nextMC_index
     aldir = os.path.join(rootdir, f"AL{ALstep}")
@@ -701,8 +705,11 @@ def run_integrated_step(params_root) -> int:
             logger.error("Either train (abics_train) or MC (abics_sampling) first.")
             raise IntegratedStepError()
 
-    logger.info(f"-Running AL{ALstep} in integrated mode: {ip.nworkers} solver run(s) at a time, "
-                f"{ip.nprocs} MPI rank(s) each")
+    if native:
+        logger.info(f"-Running AL{ALstep} with one {alparams.solver} model on {alparams.device}")
+    else:
+        logger.info(f"-Running AL{ALstep} in integrated mode: {ip.nworkers} solver run(s) at a time, "
+                    f"{ip.nprocs} MPI rank(s) each")
 
     # --- candidates of the preceding MC run (AL1 and later) -----------------
     energy_ref: Optional[List[Dict[int, float]]] = None
@@ -726,6 +733,10 @@ def run_integrated_step(params_root) -> int:
 
     # --- configurations and solver inputs ----------------------------------
     tasks: List[ReferenceTask] = []
+    if native:
+        evaluator = MLIPReferences(alparams, params_root, aldir, candidates_by_replica)
+    elif os.path.isfile(os.path.join(aldir, "mlip.json")):
+        raise ValueError(f"{aldir} was prepared with a native MLIP, not an external solver")
     if os.path.isdir(aldir):
         logger.info(f"-{aldir} exists: resuming, stages with a {DONE_MARKER} marker are not rerun")
         tasks, problems = check_resumable(replica_dirs, fmtstr_by_replica, ndata, energy_ref)
@@ -737,7 +748,11 @@ def run_integrated_step(params_root) -> int:
             raise IntegratedStepError()
     else:
         logger.info(f"-Preparing {alparams.solver} input in AL{ALstep}/*/input*/baseinput0")
-        solver_input.from_directory(alparams.base_input_dir[0])
+        if native:
+            solver_input = evaluator
+        else:
+            solver_input = create_solver(alparams.solver, alparams).input
+            solver_input.from_directory(alparams.base_input_dir[0])
         rundirs = []
         for r in range(nreplicas):
             seed_replica(rxparams.seed, r)
@@ -755,26 +770,36 @@ def run_integrated_step(params_root) -> int:
                     [c.index for c in selected],
                     al.load_candidate_structures(selected, mcparams.ignore_species),
                 )
+                if native:
+                    structures = evaluator.with_constraints(structures, selected, configparams)
             for index, structure in structures:
                 input_dir = os.path.join(replica_dirs[r], fmtstr_by_replica[r].format(index))
                 rundirs.append(al.write_reference_input(solver_input, structure, alparams.perturb, input_dir))
                 tasks.append(ReferenceTask(r, index, input_dir))
+        if native:
+            evaluator.save_manifest(tasks)
         al.write_rundirs(rootdir, rundirs)
 
     # --- solver runs -------------------------------------------------------
     logger.info(f"-Running {alparams.solver} for {len(tasks)} configurations")
     t0 = time.time()
-    with _isolated_scratch(ip.scratch_dir, ALstep) as scratch_root:
-        results = run_reference_calculations(
-            tasks,
-            params_root["mlref"]["solver"],
-            ip,
-            rootdir,
-            replica_dirs,
-            ALstep,
-            os.path.join(aldir, "libE"),
-            scratch_root,
-        )
+    if native:
+        try:
+            results = evaluator.evaluate(tasks, ip.retries)
+        finally:
+            evaluator.close()
+    else:
+        with _isolated_scratch(ip.scratch_dir, ALstep) as scratch_root:
+            results = run_reference_calculations(
+                tasks,
+                params_root["mlref"]["solver"],
+                ip,
+                rootdir,
+                replica_dirs,
+                ALstep,
+                os.path.join(aldir, "libE"),
+                scratch_root,
+            )
     logger.info(f"--{len(results)} solver runs finished in {time.time() - t0:.1f} s")
     failed = [res for res in results if res.status != "ok"]
     if failed or len(results) != len(tasks):

@@ -7,7 +7,11 @@
 ``sampling.solver`` はモンテカルロサンプリング中のエネルギー計算に,
 ``mlref.solver`` は機械学習モデルの訓練データ作成に使われます.
 
-現在, ソルバーは大きく分けて次の2種類あります.
+- 機械学習ポテンシャル
+
+   - SevenNet, MACE, CHGNet で直接参照エネルギーを計算できます.
+     ``[mlref] exec_mode = "integrated"`` とし, ``path`` と ``base_input_dir`` は省略します.
+     サンプリングと参照計算には別々のモデルを指定できます.
 
 - 第一原理ソルバー
 
@@ -166,7 +170,7 @@
    選択できるモデルはインストールしたパッケージのバージョンによって異なります.
 
    ジョブの投入前に ``abics_download_model input.toml`` を一度実行してください.
-   サンプリングと後処理では, パッケージ内またはキャッシュ内のファイルを各ノードで読み込みます.
+   サンプリング, 後処理, 参照計算では, パッケージ内またはキャッシュ内のファイルを各ノードで読み込みます.
    モデルが見つからない場合はダウンロードせずに停止します.
 
    - SevenNet のデフォルトは ``"7net-0"`` です. 複数の計算条件で学習したモデルでは ``modal`` も指定します.
@@ -199,7 +203,8 @@
       use_pretrained = false
       checkpoint = "./models/my_model.model"
 
-   この設定では一つのファイルを指定します. ``abics_train`` でモデルを更新する能動学習や,
+   ``[mlref.solver]`` で ``use_pretrained = false`` とする場合は ``checkpoint`` が必須です.
+   ``[sampling.solver]`` で ``abics_train`` が更新したモデルを使う場合や,
    複数の入力ディレクトリを使用する場合は ``checkpoint`` を省略してください.
    各 ``base_input_dir`` から ``deployed.pth`` (SevenNet), ``deployed.model`` (MACE),
    ``deployed.pth.tar`` (CHGNet) を読み込みます.
@@ -245,8 +250,8 @@
 
    **説明 :**
    各段階の最適化におけるステップ数の上限です (デフォルトは 500).
-   最終段階で上限までに収束しなかった場合, 未収束のエネルギーを使わないように,
-   abICS はエラーを出してサンプリングを停止します.
+   最終段階で上限までに収束しなかった場合, サンプリング時は計算を停止し,
+   参照計算時はその配置の計算を失敗として扱います. 未収束のエネルギーは使用しません.
    モンテカルロ法のステップ数とは独立に設定できます.
 
 -  ``optimizer`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
@@ -283,13 +288,14 @@
       optimizer = "FIRE"
       optimizer_options = { maxstep = 0.1, dt = 0.05 }
 
--  ``relaxation_stages`` (``[sampling.solver]`` の SevenNet, MACE, CHGNet のみ)
+-  ``relaxation_stages`` (SevenNet, MACE, CHGNet のみ)
 
    **形式 :** 1 個以上の TOML テーブルの配列
 
    **説明 :**
    各配置の構造最適化を複数の段階に分けるには, 実行する順に
    ``[[sampling.solver.relaxation_stages]]`` を 1 段階につき一つ記述します.
+   参照計算では ``[[mlref.solver.relaxation_stages]]`` を使います.
    次の例では, まず FIRE 法で初期構造に働く大きな力を小さくし, 続いて BFGS 法で
    より厳しい収束条件まで最適化します. どちらの段階でも原子位置とセルを最適化します.
 
@@ -321,7 +327,7 @@
    例えば, FIRE 法の初期時間刻みを変更するには, 最初の段階のテーブルに
    ``optimizer_options = { dt = 0.05 }`` を追加します.
 
-   段階の指定を省略すると, ``[sampling.solver]`` の設定で 1 段階の最適化を行います.
+   段階の指定を省略すると, 該当するソルバーの設定で 1 段階の最適化を行います.
    ``relax = false`` の場合はすべての段階を省略します.
 
 -  ``device`` (``type = "sevennet"``, ``"mace"``, ``"chgnet"`` のみ)
@@ -331,7 +337,7 @@
    **説明 :**
    モデルの評価に用いるデバイスを指定します (例: ``"cpu"``, ``"cuda"``). デフォルト値 = "cpu".
 
--  ``run_scheme`` (``sampling.solver`` のみ)
+-  ``run_scheme``
 
    **形式 :** str型
 

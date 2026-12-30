@@ -6,7 +6,11 @@
 These sections specify the parameters of solvers, which calculate the energy of a configuration (e.g., atomic positions).
 ``sampling.solver`` is used while Monte Carlo sampling, and ``mlref.solver`` is used for generating training dataset of a machine learning model.
 
-In the present version, there are two main types of solvers.
+- Machine learning potentials
+
+   - SevenNet, MACE and CHGNet can calculate reference energies directly.
+     Use ``[mlref] exec_mode = "integrated"`` and omit ``path`` and ``base_input_dir``.
+     The sampling model and the reference model can be different.
 
 - Ab initio solvers
 
@@ -111,8 +115,8 @@ Keywords
    installed package version. Specify a name to make the choice explicit.
 
    Run ``abics_download_model input.toml`` once before starting the job.
-   Sampling and postprocessing require a bundled or cached file on every node
-   and never download missing models.
+   Sampling, postprocessing and reference jobs load their own models from the
+   package or local cache. They never download missing models.
 
    - SevenNet defaults to ``"7net-0"``. Multi-fidelity models also require ``modal``.
    - MACE uses the package default, e.g. ``"medium-mpa-0"`` in 0.3.17. To select a size, set
@@ -143,8 +147,9 @@ Keywords
       use_pretrained = false
       checkpoint = "./models/my_model.model"
 
-   This selects a single file. For active learning with ``abics_train`` or multiple
-   input directories, omit ``checkpoint`` so that each solver reads the current
+   In ``[mlref.solver]``, ``use_pretrained = false`` requires an explicit ``checkpoint``.
+   In ``[sampling.solver]``, omit ``checkpoint`` to use the latest model from
+   ``abics_train`` or multiple input directories. Each solver reads the current
    model in its own ``base_input_dir``. The filenames are ``deployed.pth`` (SevenNet),
    ``deployed.model`` (MACE), and ``deployed.pth.tar`` (CHGNet).
 
@@ -189,8 +194,8 @@ Keywords
 
    **Description :**
    Maximum number of steps per optimizer run (default 500).
-   If the final stage reaches this limit without converging, abICS stops
-   sampling to avoid using an unconverged energy.
+   If the final stage fails to converge, abICS stops sampling or marks
+   that reference calculation as failed. It never uses the unconverged energy.
    This limit is independent of the number of Monte Carlo steps.
 
 -  ``optimizer`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
@@ -226,13 +231,14 @@ Keywords
       optimizer = "FIRE"
       optimizer_options = { maxstep = 0.1, dt = 0.05 }
 
--  ``relaxation_stages`` (SevenNet, MACE, and CHGNet in ``[sampling.solver]``)
+-  ``relaxation_stages`` (SevenNet, MACE, and CHGNet)
 
    **Format :** nonempty array of TOML tables
 
    **Description :**
    To relax each configuration in several stages, add one
    ``[[sampling.solver.relaxation_stages]]`` table per stage, in execution order.
+   Use ``[[mlref.solver.relaxation_stages]]`` for reference calculations.
    The example below uses FIRE to reduce large initial forces, then BFGS to
    refine the structure. Both stages optimize the atomic positions and cell.
 
@@ -264,7 +270,7 @@ Keywords
    settings. For example, to change the initial FIRE time step, add
    ``optimizer_options = { dt = 0.05 }`` to the first stage.
 
-   Omit the stage tables to use the single-stage settings in ``[sampling.solver]``.
+   Omit the stage tables to use the single-stage settings in the solver section.
    Setting ``relax = false`` skips all stages.
 
 -  ``device`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
@@ -274,7 +280,7 @@ Keywords
    **Description :**
    Device on which the model is evaluated (e.g. ``"cpu"``, ``"cuda"``). The default value is "cpu".
 
--  ``run_scheme`` (Only for ``sampling.solver``)
+-  ``run_scheme``
 
    **Format :** str
 

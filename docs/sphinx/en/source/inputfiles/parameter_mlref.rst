@@ -3,9 +3,9 @@
 [mlref] section
 -------------------------------
 
-Set options for retrieving only atomic configurations from the results of RXMC calculations.
-This is used, for example, to evaluate the accuracy of neural network models and to extend the training data.
-The file format is as follows.
+Choose how to generate reference data for training and evaluating an on-lattice model.
+The first step (AL0) uses random configurations. Later steps select configurations
+from each replica of the preceding Monte Carlo run.
 
   ::
 
@@ -74,18 +74,20 @@ Key words
 
           - "integrated"
 
-            A single run of ``abics_mlref`` generates the configurations, runs the solver and collects the results.
-            The solver is launched by ``abics_mlref`` itself through libEnsemble (``pip install libensemble``), so
-            run ``abics_mlref`` **as a single process, without mpiexec / srun** (inside a job script this process
-            launches the solver runs with ``mpirun`` / ``srun`` on the allocated nodes). The ``[mlref.solver]`` section
-            must give the solver command ``path`` and ``run_scheme = "subprocess"``; the solver runs are configured in
-            the ``[mlref.integrated]`` section. The output files are the same as in the staged mode, and after an
-            interruption a rerun skips the stages that were completed.
-            Unless a ``[log]`` section is given, this mode logs without MPI (``console = "serial"``,
-            ``logfile_mode = "serial"``). libEnsemble splits the solver command line on whitespace, so the
-            working directory and ``scratch_dir`` must not contain whitespace.
+            Run ``abics_mlref input.toml`` **once per step without mpiexec or srun**.
+            This process prepares configurations, evaluates them and collects the results.
+            It uses serial logging unless you supply a ``[log]`` section.
+
+            SevenNet, MACE and CHGNet run directly in this process. See the example below.
+            For external solvers install libEnsemble (``pip install libensemble``), set
+            ``path`` and ``run_scheme = "subprocess"`` in ``[mlref.solver]``, and configure
+            ``[mlref.integrated]``. libEnsemble launches the solver with MPI and splits
+            command lines on whitespace. Keep the working directory and ``scratch_dir``
+            free of spaces. A rerun skips completed stages.
 
 - ``[mlref.integrated]`` subsection (for ``exec_mode = "integrated"``)
+
+  Only ``retries`` applies to native MLIPs. All other options require an external solver.
 
   - ``nworkers``
 
@@ -190,3 +192,61 @@ Key words
 ..      **Format :** List of int (natural number)
 ..
 ..      **Description :**  The interval at which the placement is extracted is specified in the form of a list of [ ``nsteps`` , ``sample_frequency`` ]. Here, ``nsteps`` specifies the number of steps to be taken out of the number of configurations output by the RXMC calculation (the value of ``nsteps/sample_frequency`` in the ``[replica]`` section) and ``sample_frequency`` specifies the interval at which the configurations are taken out  (the first number of steps to be taken out is fixed at 0).  The input files for the ab initio solver corresponding to that arrangement are created in the respective folders.
+
+Using a pretrained potential for reference data
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For example, use MACE to relax each structure and train ænet to predict its
+relaxed energy from the original lattice configuration. Keep your existing
+``[config]``, ``[train]`` and ``[sampling]`` sections. Replace the reference settings
+in ``input.toml`` with the following example for eight replicas.
+
+.. code-block:: toml
+
+   [mlref]
+   exec_mode = "integrated"
+   nreplicas = 8
+   ndata = 5
+
+   [mlref.solver]
+   type = "mace"
+   pretrained = "small"
+   device = "cuda"
+   perturb = 0.01
+   relax = true
+   relax_cell = true
+
+   [[mlref.solver.relaxation_stages]]
+   optimizer = "FIRE"
+   fmax = 0.2
+   max_steps = 200
+
+   [[mlref.solver.relaxation_stages]]
+   optimizer = "BFGS"
+   fmax = 0.04
+   max_steps = 1000
+
+Install the chosen solver package. Run ``abics_download_model input.toml`` once on
+the login node with a model cache visible to the compute node. Then run
+``abics_mlref input.toml`` in your job. It loads the model once and evaluates
+five configurations per replica (40 in total) in sequence on one GPU.
+Use ``device = "cpu"`` for CPU execution. No solver executable, input template,
+libEnsemble or user-defined Python function is needed.
+
+The same settings work with ``type = "sevennet"`` or ``"chgnet"``. Remove
+``pretrained = "small"`` to use the package default or choose a name for that solver.
+For a local file, replace ``pretrained`` with ``use_pretrained = false`` and
+``checkpoint = "./models/my_model.model"`` (MACE example). Reference jobs never download weights.
+
+FIRE prepares each structure for BFGS. Only the last stage must converge.
+For a static energy, remove both stage tables and set ``relax = false`` and
+``perturb = 0.0``. For fixed Cartesian positions, also keep the cell fixed.
+When coordinates are constrained, keep the ``structure_norel.*.seldyn.npy``
+files saved by sampling alongside the VASP files.
+
+After a successful step, run ``abics_train input.toml`` and the usual MPI sampling
+command. Alternatively, configure ``[al]`` and run ``abics_al input.toml`` for the full loop.
+If evaluation stops, rerun the same command with unchanged inputs.
+``AL<n>/mlip.json`` identifies the model, settings and inputs. Each configuration
+keeps its unperturbed ``initial.vasp`` and the actual solver input in ``baseinput0/input.json``.
+Incomplete results are recalculated from that input without a second perturbation.

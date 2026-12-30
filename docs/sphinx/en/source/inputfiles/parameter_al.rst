@@ -4,16 +4,14 @@
 -------------------------------
 
 Settings of ``abics_al``, which runs the whole active-learning loop as one program.
-``abics_al`` repeats ``abics_mlref`` in the integrated mode (first-principles calculations),
+``abics_al`` repeats ``abics_mlref`` in the integrated mode (reference calculations),
 ``abics_train`` (training) and ``abics_sampling`` (Monte Carlo) in the order
 ``AL0 -> train -> MC0 -> AL1 -> ...`` until ``max_iterations`` Monte Carlo runs exist.
-The first-principles calculations are run by this process itself through libEnsemble; training and sampling are
-started as child processes with the commands given by ``train_command`` and ``sampling_command``.
-Like the integrated mode of ``abics_mlref``, ``abics_al`` must be run **as a single process, without mpiexec / srun**.
-libEnsemble is required (``pip install libensemble``).
-
-The ``[mlref]`` section must be set up for the integrated mode (``path`` and ``run_scheme = "subprocess"`` in
-``[mlref.solver]``, and ``[mlref.integrated]``); ``abics_al`` overrides ``exec_mode`` with ``"integrated"``.
+Run ``abics_al`` **as a single process, without mpiexec or srun**. It sets
+``[mlref] exec_mode = "integrated"`` and runs SevenNet, MACE or CHGNet in process.
+Only external reference solvers require libEnsemble (``pip install libensemble``),
+``path`` and ``run_scheme = "subprocess"`` in ``[mlref.solver]``.
+The driver launches training and sampling with ``train_command`` and ``sampling_command``.
 
 The state of the loop is read from ``ALloop.progress`` and the ``MC*`` directories, so rerunning ``abics_al`` after an
 interruption continues where it stopped without repeating finished stages. A sampling run that was interrupted

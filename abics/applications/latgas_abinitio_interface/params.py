@@ -21,6 +21,14 @@ from dataclasses import dataclass, field, fields
 from ...util import expand_path, expand_cmd_path
 
 
+MLIP_SOLVERS = ("sevennet", "mace", "chgnet")
+
+
+def native_reference(mlref):
+    """Whether the reference solver runs in-process with a single MLIP."""
+    return mlref.get("solver", {}).get("type", "").lower() in MLIP_SOLVERS
+
+
 @dataclass
 class RelaxationStage:
     """Settings for one ASE optimizer run."""
@@ -131,7 +139,7 @@ class DFTParams:
         params.max_steps = d.get("max_steps", params.max_steps)
         params.optimizer = d.get("optimizer", params.optimizer)
         params.optimizer_options = d.get("optimizer_options", params.optimizer_options)
-        if params.solver.lower() in ("sevennet", "mace", "chgnet"):
+        if params.solver.lower() in MLIP_SOLVERS:
             params._read_model_settings(d)
             if params.relax:
                 params._read_relaxation(d)
@@ -221,62 +229,31 @@ class DFTParams:
         return cls.from_dict(d["sampling"]["solver"])
 
 
-class ALParams:
+class ALParams(DFTParams):
+    """Reference calculations share model and relaxation options with sampling."""
+
     def __init__(self):
-        self.base_input_dir = []
-        self.solver = ""
-        self.path = ""
-        self.perturb = 0.0
-        self.solver_run_scheme = ""
-        self.properties = {}
-        self.ignore_species = None
-        self.constraint_module = None
-        self.function_module = None
+        super().__init__()
         self.only_input = False
         self.vac_space_holder = []
 
     @classmethod
     def from_dict(cls, d):
-        """
-        Read information from dictionary
-
-        Parameters
-        ----------
-        d: dict
-            Dictionary
-
-        Returns
-        -------
-        params: DFTParams object
-            self
-        """
-        params = cls()
-        base_input_dir = d.get("base_input_dir", ["./baseinput"])
-        if isinstance(base_input_dir, str):
-            base_input_dir = [base_input_dir]
-        params.base_input_dir = base_input_dir = list(
-            map(lambda x: expand_path(x, os.getcwd()), base_input_dir)
-        )
-        params.solver = d["type"]
-
-        # the current version of abics_mlref does not invoke solver
-        # params.path = expand_path(d["path"], os.getcwd())
-
-        params.perturb = d.get("perturb", 0.1)
-        params.solver_run_scheme = d.get("run_scheme", "function")
-        if params.solver_run_scheme != "function":
-            params.path = expand_cmd_path(d["path"])
-        else:
-            params.path = ""
-
-        params.ignore_species = d.get("ignore_species", None)
-        params.constraint_module = d.get("constraint_module", None)
-        params.function_module = d.get("function", None)
+        native = d["type"].lower() in MLIP_SOLVERS
+        if native and d.get("run_scheme", "function") != "function":
+            raise ValueError("Native MLIP references require run_scheme = 'function'")
+        params = super().from_dict(d)
         params.only_input = d.get("only_input", False)
         params.vac_space_holder = d.get("vac_convert", [])
-
-        params.properties = d
-
+        if native:
+            if not isinstance(params.device, str) or not params.device.strip():
+                raise ValueError("Set device to a nonempty string such as 'cpu' or 'cuda'")
+            if not params.use_pretrained and not params.checkpoint:
+                raise ValueError("Set an explicit [mlref.solver] checkpoint with use_pretrained = false")
+            if len(params.base_input_dir) != 1 or params.ensemble or params.par_ensemble:
+                raise ValueError("Choose one reference model and use relaxation_stages for multiple stages")
+            if params.only_input:
+                raise ValueError("Native MLIP references do not support only_input")
         return params
 
     @classmethod

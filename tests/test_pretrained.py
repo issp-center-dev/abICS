@@ -129,11 +129,15 @@ use_pretrained = false
 checkpoint = "my-model"
 [[observer.solver]]
 type = "User"
+[mlref.solver]
+type = "chgnet"
+pretrained = "0.3.0"
 """)
         download_model.main([str(config)])
         self.assertEqual(lookup.call_args_list, [
             call("mace", "small", allow_download=True),
             call("sevennet", "7net-mf-0", allow_download=True),
+            call("chgnet", "0.3.0", allow_download=True),
         ])
 
     @patch("sys.stderr", new_callable=io.StringIO)

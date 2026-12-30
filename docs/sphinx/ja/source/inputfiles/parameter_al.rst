@@ -4,16 +4,15 @@
 -------------------------------
 
 能動学習ループ全体を 1 つのプログラムで実行する ``abics_al`` の設定です.
-``abics_al`` は, ``[mlref] exec_mode = "integrated"`` の ``abics_mlref``(第一原理計算),
+``abics_al`` は, ``[mlref] exec_mode = "integrated"`` の ``abics_mlref``(参照計算),
 ``abics_train``(訓練), ``abics_sampling``(モンテカルロ)を ``AL0 → train → MC0 → AL1 → ...`` の順に,
 ``max_iterations`` 回のモンテカルロ計算が揃うまで繰り返します.
-第一原理計算はこのプロセス自身が libEnsemble を通じて実行し, 訓練とサンプリングは
+``abics_al`` は **mpiexec / srun を付けずに 1 プロセスで** 実行してください.
+``[mlref] exec_mode = "integrated"`` に自動で設定され, SevenNet, MACE, CHGNet は
+このプロセス内で実行されます. 外部ソルバーで参照計算を行う場合のみ,
+libEnsemble (``pip install libensemble``) と ``[mlref.solver]`` の ``path``,
+``run_scheme = "subprocess"`` が必要です. 訓練とサンプリングは
 ``train_command`` と ``sampling_command`` で指定したコマンドを子プロセスとして起動します.
-``abics_mlref`` の integrated モードと同様に, ``abics_al`` は **mpiexec / srun を付けずに 1 プロセスで**
-実行してください. libEnsemble が必要です(``pip install libensemble``).
-
-``[mlref]`` セクションは integrated モードの設定(``[mlref.solver]`` の ``path`` と ``run_scheme = "subprocess"``,
-``[mlref.integrated]``)が必要です(``exec_mode`` は ``abics_al`` が integrated に上書きします).
 
 ループの状態は ``ALloop.progress`` と ``MC*`` ディレクトリから読み取るので, 中断後に ``abics_al`` を
 再実行すると完了済みのステージは繰り返さず続きから進みます. サンプリングの途中で止まった場合

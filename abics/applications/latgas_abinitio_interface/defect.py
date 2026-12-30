@@ -39,6 +39,13 @@ class DFTConfigParams:
     defect_sublattices: list[DefectSublattice]
     num_defects: list[dict[str, int]]
 
+    def has_fixed_coordinates(self):
+        """Whether a base site or a defect group has any fixed Cartesian components."""
+        return (
+            not np.all(self.base_structure.site_properties.get("seldyn", True))
+            or any(not group.relaxations.all() for sub in self.defect_sublattices for group in sub.groups)
+        )
+
     def __init__(self, dconfig: MutableMapping[str, Any]) -> None:
         """
         Get information from dictionary

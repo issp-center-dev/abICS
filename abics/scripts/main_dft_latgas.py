@@ -56,7 +56,7 @@ from abics.applications.latgas_abinitio_interface.base_solver import (
     SolverBase,
     create_solver,
 )
-from abics.applications.latgas_abinitio_interface.params import DFTParams
+from abics.applications.latgas_abinitio_interface.params import DFTParams, native_reference
 from abics.applications.latgas_abinitio_interface.pretrained import check_pretrained_models
 from abics.applications.latgas_abinitio_interface.util import backup_solver_inputs
 
@@ -300,6 +300,9 @@ def main_dft_latgas(params_root: MutableMapping):
         )
     else:
         observer = DefaultObserver(comm, Lreload, params_observer)
+
+    if native_reference(params_root.get("mlref", {})):
+        observer.save_reference_constraints = configparams.has_fixed_coordinates()
 
     ALrun = exists_on_all_nodes(commAll, "ALloop.progress")
 
