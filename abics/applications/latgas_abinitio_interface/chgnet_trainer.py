@@ -118,14 +118,14 @@ class CHGNetTrainer(TrainerBase):
         self.generate_outputdir = None
         self.chgnet_params = {
             "finetuning" : True,
-            "batch_size" : 4, 
-            "train_ratio" : 0.9, 
+            "batch_size" : 4,
+            "train_ratio" : 0.9,
             "val_ratio" : 0.05,
             "learning_rate" : 1e-2,
             "epochs" : 5,
             "model_params" : {
                 "atom_fea_dim" : 64
-            } 
+            }
         }
         yaml_file = os.path.join(train_inputdir, "input.yaml")
         with open(yaml_file, "r") as f:
