@@ -391,6 +391,22 @@ For example, add these lines to ``[sampling.solver]`` to predict PBE energies.
 
 To predict r²SCAN energies with the same model, set ``modal = "R2SCAN"``.
 
+The default model is ready to use. For a model that SevenNet does not ship,
+such as ``7net-omat``, set ``pretrained = "7net-omat"`` and omit ``modal``.
+Before submitting your job, run the following command once on the login node
+in the same Python environment as your job, without ``mpiexec``.
+
+.. code-block:: console
+
+    $ abics_download_model sevennet 7net-omat
+
+You can also run ``abics_download_model input.toml`` to prepare the models
+selected in ``[sampling.solver]`` and any ``[[observer.solver]]`` sections.
+SevenNet stores models in its package directory or ``~/.cache/sevennet``.
+Check that the printed path is readable on every compute node.
+``abics_sampling`` and ``abics_postproc`` stop if a model is missing.
+Neither command downloads models.
+
 By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
 By default, BFGS has up to 500 steps (``max_steps``) to reach a force threshold of
@@ -550,9 +566,26 @@ To use a pretrained model, set the ``[sampling.solver]`` section as follows.
    type = 'mace'
    perturb = 0.0
 
-This uses the default model from ``mace_mp()``. To select the small MACE-MP model,
+With mace-torch 0.3.17, the default is ``"medium-mpa-0"``. To use the small model,
 add ``pretrained = "small"`` to ``[sampling.solver]``.
-MACE downloads the selected model on first use if needed.
+
+Before submitting your job, activate the same Python environment on the login
+node and run this command once without ``mpiexec``.
+
+.. code-block:: console
+
+    $ abics_download_model input.toml
+
+This prepares the models selected in ``[sampling.solver]`` and any
+``[[observer.solver]]`` sections. If you already know the model name, you
+can prepare it directly, for example with ``abics_download_model mace small``.
+
+``abics_sampling`` and ``abics_postproc`` only read local files and stop
+if the selected model is missing. MACE uses ``~/.cache/mace`` by default.
+If your home directory is not shared, set ``XDG_CACHE_HOME`` to the same
+shared directory during preparation and in your job. Alternatively, copy the
+printed file to shared storage, set ``use_pretrained = false`` and
+``checkpoint`` to its path, and omit ``pretrained``.
 
 By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.
@@ -663,6 +696,9 @@ To use a pretrained model, set the ``[sampling.solver]`` section as follows.
 
 This uses the default model from ``CHGNet.load()``. To select the model fine-tuned
 on r²SCAN data, add ``pretrained = "r2scan"`` to ``[sampling.solver]``.
+CHGNet includes these models. To check the installed file, run
+``abics_download_model input.toml`` or ``abics_download_model chgnet r2scan``.
+No download is needed.
 
 By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
 To optimize the cell shape and volume too, add ``relax_cell = true`` to ``[sampling.solver]``.

@@ -103,8 +103,12 @@ Keywords
    Model name to use with ``use_pretrained = true``. Available names depend on the
    installed package version. Specify a name to make the choice explicit.
 
+   Run ``abics_download_model input.toml`` once before starting the job.
+   Sampling and postprocessing require a bundled or cached file on every node
+   and never download missing models.
+
    - SevenNet defaults to ``"7net-0"``. Multi-fidelity models also require ``modal``.
-   - MACE uses the default of ``mace_mp()``. To select a size, for example, set
+   - MACE uses the package default, e.g. ``"medium-mpa-0"`` in 0.3.17. To select a size, set
      ``pretrained = "small"``.
    - CHGNet uses the default of ``CHGNet.load()``. Examples include ``"0.3.0"`` and ``"r2scan"``.
 

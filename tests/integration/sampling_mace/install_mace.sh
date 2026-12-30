@@ -1,7 +1,6 @@
 #!/bin/sh
 
 # This script installs MACE into the python3 environment.
-# The pretrained MACE-MP foundation model is downloaded on first use.
 
 set -ue
 

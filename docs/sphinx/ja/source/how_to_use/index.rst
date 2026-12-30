@@ -191,7 +191,7 @@ SevenNet
 
 - 参照ファイル(参照ファイルの具体例についてはチュートリアル参照)
 
-  - 学習済みモデルを使用する場合: abicsのinput.tomlだけで問題ありません
+  - 学習済みモデルを使う場合は、ジョブの投入前にログインノードで ``abics_download_model input.toml`` を一度実行してください。
 
   - 学習を行う場合: SevenNetのinputファイル ``input.yaml`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
 
@@ -206,7 +206,7 @@ MACE
 
 - 参照ファイル(参照ファイルの具体例についてはチュートリアル参照)
 
-  - 学習済みモデルを使用する場合: abicsのinput.tomlだけで問題ありません
+  - 学習済みモデルを使う場合は、ジョブの投入前にログインノードで ``abics_download_model input.toml`` を一度実行してください。
 
   - 学習を行う場合: MACEのinputファイル ``input.yaml`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
 

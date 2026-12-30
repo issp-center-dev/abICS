@@ -74,6 +74,8 @@ jobs:
         Unit ) python -m unittest ;;
         Sampling ) timeout 90s mpiexec -np 2 --oversubscribe python -m mpi4py \
                      tests/integration/check_makedirs_on_all_nodes.py
+                   timeout 90s mpiexec -np 2 --oversubscribe python -m mpi4py \
+                     tests/integration/check_pretrained_models.py
                    cd tests/integration/mock
                    sh ./run.sh
                    cd ../potts

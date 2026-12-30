@@ -71,17 +71,24 @@ class TestModelSelection(unittest.TestCase):
                     if named and name == "sevennet":
                         options["modal"] = "PBE"
                     params = DFTParams.from_dict({"type": name, **options})
-                    cls.create(params).input.from_directory("baseinput")
-                    if name == "sevennet":
-                        args = module.SevenNetCalculator.call_args.kwargs
-                        self.assertEqual(args["model"], names[name] if named else "7net-0")
-                        self.assertEqual(args.get("modal"), options.get("modal"))
-                    elif name == "mace":
-                        args = module.mace_mp.call_args.kwargs
-                        self.assertEqual(args.get("model"), options.get("pretrained"))
-                    else:
+                    solver = cls.create(params)
+                    if name == "chgnet":
+                        solver.input.from_directory("baseinput")
                         args = module.CHGNet.load.call_args.kwargs
                         self.assertEqual(args.get("model_name"), options.get("pretrained"))
+                        continue
+                    with patch.object(
+                        module, "resolve_pretrained_checkpoint", return_value="/cached/model"
+                    ) as resolve:
+                        solver.input.from_directory("baseinput")
+                    resolve.assert_called_once_with(name, params.pretrained)
+                    if name == "sevennet":
+                        args = module.SevenNetCalculator.call_args.kwargs
+                        self.assertEqual(args["model"], "/cached/model")
+                        self.assertEqual(args.get("modal"), options.get("modal"))
+                    else:
+                        args = module.MACECalculator.call_args.kwargs
+                        self.assertEqual(args["model_paths"], ["/cached/model"])
 
     def test_local_models(self):
         filenames = {

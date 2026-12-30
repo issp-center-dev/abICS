@@ -31,6 +31,7 @@ from sevenn.sevennet_calculator import SevenNetCalculator
 
 from .base_solver import SolverBase, register_solver
 from .params import ALParams, DFTParams
+from .pretrained import resolve_pretrained_checkpoint
 from .util import relax_ase_atoms
 
 
@@ -143,8 +144,9 @@ class SevennetSolver(SolverBase):
                 Directory containing the deployed model when no checkpoint path is given.
             """
             self.base_input_dir = base_input_dir
-            model = self.pretrained
-            if not self.use_pretrained:
+            if self.use_pretrained:
+                model = resolve_pretrained_checkpoint("sevennet", self.pretrained)
+            else:
                 model = self.checkpoint or os.path.join(base_input_dir, "deployed.pth")
             options = {"modal": self.modal} if self.modal is not None else {}
             self.calculator = SevenNetCalculator(model=model, device=self.device, **options)

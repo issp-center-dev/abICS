@@ -196,7 +196,7 @@ SevenNet
 
 - Reference file (for specific examples of reference files, see the tutorial)
 
-  - When using a pretrained model: only the abICS ``input.toml`` is needed.
+  - For pretrained models, run ``abics_download_model input.toml`` once on the login node before submitting the job.
 
   - When training a model: place the SevenNet input file ``input.yaml`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[train]`` section.
 
@@ -211,7 +211,7 @@ MACE
 
 - Reference file (for specific examples of reference files, see the tutorial)
 
-  - When using a pretrained model: only the abICS ``input.toml`` is needed.
+  - For pretrained models, run ``abics_download_model input.toml`` once on the login node before submitting the job.
 
   - When training a model: place the MACE input file ``input.yaml`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[train]`` section.
 

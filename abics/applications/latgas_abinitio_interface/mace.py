@@ -27,10 +27,11 @@ import os.path
 from collections import namedtuple
 from pymatgen.core import Structure
 from ase import Atoms
-from mace.calculators import mace_mp, MACECalculator
+from mace.calculators import MACECalculator
 
 from .base_solver import SolverBase, register_solver
 from .params import ALParams, DFTParams
+from .pretrained import resolve_pretrained_checkpoint
 from .util import relax_ase_atoms
 
 
@@ -142,14 +143,12 @@ class MaceSolver(SolverBase):
             """
             self.base_input_dir = base_input_dir
             if self.use_pretrained:
-                self.calculator = mace_mp(
-                    model=self.pretrained, device=self.device, default_dtype="float64"
-                )
+                self.model = resolve_pretrained_checkpoint("mace", self.pretrained)
             else:
                 self.model = self.checkpoint or os.path.join(base_input_dir, "deployed.model")
-                self.calculator = MACECalculator(
-                    model_paths=[self.model], device=self.device, default_dtype="float64"
-                )
+            self.calculator = MACECalculator(
+                model_paths=[self.model], device=self.device, default_dtype="float64"
+            )
 
         def update_info_by_structure(self, structure):
             """

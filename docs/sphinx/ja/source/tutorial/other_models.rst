@@ -387,6 +387,22 @@ SevenNetでは、モデルを学習してからサンプリングを行う事以
 
 このモデルで r²SCAN に対応する予測を使う場合は ``modal = "R2SCAN"`` とします。
 
+デフォルトのモデルはそのまま使えます。パッケージに含まれないモデルを使う場合は、
+例えば ``pretrained = "7net-omat"`` と指定し、``modal`` は省略します。
+ジョブの投入前に、ログインノードでジョブと同じ Python 環境を有効にし、
+``mpiexec`` を付けずに次のコマンドを一度実行してください。
+
+.. code-block:: console
+
+    $ abics_download_model sevennet 7net-omat
+
+``abics_download_model input.toml`` でも、``[sampling.solver]`` と
+``[[observer.solver]]`` で指定したモデルをまとめて準備できます。
+SevenNet の保存先はパッケージ内または ``~/.cache/sevennet`` です。
+表示されたファイルをすべての計算ノードから読み込めることを確認してください。
+``abics_sampling`` と ``abics_postproc`` はモデルをダウンロードしません。
+モデルが見つからない場合はエラーで停止します。
+
 デフォルトでは、セルを固定して原子位置を最適化してからエネルギーを評価します。
 セルの形状と体積も最適化するには、``[sampling.solver]`` に ``relax_cell = true`` を追加してください。
 デフォルトでは BFGS 法を使い、力のしきい値 (``fmax``) を 0.02 eV/Å、ステップ数の上限 (``max_steps``) を 500 とします。
@@ -547,9 +563,26 @@ MACEでは、モデルを学習してからサンプリングを行う事以外�
    type = 'mace'
    perturb = 0.0
 
-この場合、MACE の基盤モデル MACE-MP (``mace_mp`` のデフォルトモデル) が利用されます。
-別のモデルを選ぶには、例えば ``[sampling.solver]`` に ``pretrained = "small"`` を追加します。
-必要に応じて、初回利用時にモデルがダウンロードされます。
+mace-torch 0.3.17 のデフォルトは ``"medium-mpa-0"`` です。小さいモデルを使う場合は、
+``[sampling.solver]`` に ``pretrained = "small"`` を追加します。
+
+ジョブの投入前に、ログインノードでジョブと同じ Python 環境を有効にし、
+``mpiexec`` を付けずに次のコマンドを一度実行してください。
+
+.. code-block:: console
+
+    $ abics_download_model input.toml
+
+``[sampling.solver]`` と ``[[observer.solver]]`` で指定したモデルをまとめて準備できます。
+モデル名が分かっていれば、例えば ``abics_download_model mace small`` と直接指定することもできます。
+
+``abics_sampling`` と ``abics_postproc`` はモデルをダウンロードしません。
+モデルが見つからない場合はエラーで停止します。MACE の標準の保存先は ``~/.cache/mace`` です。
+ホームディレクトリが共有されていない場合は、モデルの準備時とジョブの実行時の両方で
+``XDG_CACHE_HOME`` に同じ共有ディレクトリを指定してください。
+表示されたファイルを共有ディレクトリにコピーして使うこともできます。
+その場合は ``use_pretrained = false`` とし、``checkpoint`` にコピー先のファイルを指定して、
+``pretrained`` は省略します。
 
 デフォルトでは、セルを固定して原子位置を最適化してからエネルギーを評価します。
 セルの形状と体積も最適化するには、``[sampling.solver]`` に ``relax_cell = true`` を追加してください。
@@ -658,6 +691,9 @@ CHGNetでは、モデルを学習してからサンプリングを行う事以�
 
 この場合、``CHGNet.load()`` のデフォルトモデルを使います。
 r²SCAN のデータで追加学習したモデルを選ぶには、``[sampling.solver]`` に ``pretrained = "r2scan"`` を追加します。
+これらのモデルは CHGNet に含まれているため、ダウンロードは不要です。
+``abics_download_model input.toml`` や ``abics_download_model chgnet r2scan`` で
+ファイルの場所を確認できます。
 
 デフォルトでは、セルを固定して原子位置を最適化してからエネルギーを評価します。
 セルの形状と体積も最適化するには、``[sampling.solver]`` に ``relax_cell = true`` を追加してください。
