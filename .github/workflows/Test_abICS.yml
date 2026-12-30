@@ -96,6 +96,7 @@ jobs:
                          sh ./run.sh ;;
         SamplingMace ) cd tests/integration/sampling_mace
                        sh ./install_mace.sh
+                       (cd ../../.. && OMP_NUM_THREADS=1 python -m unittest tests.test_mace_trainer)
                        sh ./run.sh ;;
         SamplingSevenNet ) cd tests/integration/sampling_sevennet
                            sh ./install_sevennet.sh

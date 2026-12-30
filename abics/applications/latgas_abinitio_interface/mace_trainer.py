@@ -18,32 +18,23 @@
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
 from __future__ import annotations
-from typing import Sequence, Dict
 
-import numpy as np
-import os, pathlib, shutil, subprocess, shlex
+import os
+import pathlib
+import shlex
+import shutil
+import subprocess
 import time
-
-from pymatgen.core import Structure
-
-from abics.util import expand_cmd_path
-from abics.applications.latgas_abinitio_interface.base_trainer import TrainerBase
-from abics.applications.latgas_abinitio_interface.util import structure_to_XSF
-
-import ase
-from ase import io
-from ase.calculators.singlepoint import SinglePointCalculator
+from typing import Dict, Sequence
 
 import yaml
+from ase import io
+from pymatgen.core import Structure
 
-def xsf_to_ase(xsf):
-    ase_xsf = ase.io.read(xsf)
-    with open(xsf) as f:
-        lines = f.readlines()
+from abics.applications.latgas_abinitio_interface.base_trainer import TrainerBase
+from abics.util import expand_cmd_path
+from .util import read_training_xsf as xsf_to_ase, write_training_xsf
 
-    tot_energy = float(lines[0].split()[4])
-    ase_xsf.calc = SinglePointCalculator(energy=tot_energy, atoms=ase_xsf)
-    return ase_xsf
 
 class MaceTrainer(TrainerBase):
     def __init__(
@@ -71,60 +62,36 @@ class MaceTrainer(TrainerBase):
         self.generate_outputdir = None
         # self.trainer_type = trainer_type
 
-    def prepare(self, latgas_mode = True, st_dir = "maceXSF"):
-        rootdir = os.getcwd()
-        xsfdir = os.path.join(rootdir, st_dir)
-        
-        # prepare XSF files for nequip
-        os.makedirs(xsfdir, exist_ok=True)
-        os.chdir(xsfdir)
-        xsfdir = os.getcwd()
-        if latgas_mode:
-            for i, st in enumerate(self.structures):
-                xsf_string = structure_to_XSF(st, write_force_zero=False)
-                xsf_string = (
-                    "# total energy = {} eV\n\n".format(self.energies[i]) + xsf_string
-                )
-                with open("structure.{}.xsf".format(i), "w") as fi:
-                    fi.write(xsf_string)
-        else:
-            for i, st in enumerate(self.structures):
-                xsf_string = structure_to_XSF(st, write_force_zero=False)
-                xsf_string = (
-                    "# total energy = {} eV\n\n".format(self.energies[i]) + xsf_string
-                )
-                with open("structure.{}.xsf".format(i), "w") as fi:
-                    fi.write(xsf_string)
-
-        os.chdir(rootdir)
+    def prepare(self, latgas_mode=True, st_dir="maceXSF"):
+        os.makedirs(st_dir, exist_ok=True)
+        for i, (st, energy) in enumerate(zip(self.structures, self.energies)):
+            write_training_xsf(
+                os.path.join(st_dir, f"structure.{i}.xsf"), st, energy,
+                latgas_mode=latgas_mode,
+            )
 
     def generate_run(self, xsfdir="maceXSF", generate_dir="generate"):
-        # prepare generate
-        xsfdir = str(pathlib.Path(xsfdir).resolve())
+        frames = []
+        for i in range(self.numdata):
+            atoms = xsf_to_ase(os.path.join(xsfdir, f"structure.{i}.xsf"))
+            energy = atoms.get_potential_energy()
+            # Keep the legacy energy key alongside MACE's default REF_* keys.
+            atoms.info["energy_mace"] = energy
+            atoms.info["REF_energy"] = energy
+            if "forces" in atoms.calc.results:
+                atoms.new_array("REF_forces", atoms.get_forces())
+            frames.append(atoms)
+
         if os.path.exists(generate_dir):
             shutil.rmtree(generate_dir)
-        # The generate step only writes the training data, so its input
-        # directory is optional.
+        # Preserve optional files supplied in the generate input directory.
         if os.path.isdir(self.generate_inputdir):
             shutil.copytree(self.generate_inputdir, generate_dir)
         os.makedirs(generate_dir, exist_ok=True)
         self.generate_dir = generate_dir
-        os.chdir(generate_dir)
-        xsf_paths = [
-            os.path.join(xsfdir, "structure.{}.xsf".format(i))
-            for i in range(self.numdata)
-        ]
-        ases = [xsf_to_ase(xsf) for xsf in xsf_paths]
-        for ase_ in ases:
-            energy = ase_.get_potential_energy()
-            ase_.info["energy_mace"] = energy
-            # Recent MACE versions read the energy from REF_energy by default.
-            ase_.info["REF_energy"] = energy
-        #generate structure.xyz
-        ase.io.write("structure.xyz", ases)
-        self.generate_outputdir = os.getcwd()
-        os.chdir(pathlib.Path(os.getcwd()).parent)
-        
+        self.generate_outputdir = os.path.abspath(generate_dir)
+        io.write(os.path.join(generate_dir, "structure.xyz"), frames, format="extxyz")
+
     def generate_wait(self):
         interval = 0.1 # sec
         self.is_prepared = False
