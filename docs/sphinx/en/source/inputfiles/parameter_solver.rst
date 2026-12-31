@@ -281,8 +281,11 @@ Keywords
    **Description :**
    Device on which the model is evaluated (e.g. ``"cpu"``, ``"cuda"``). The default value is "cpu".
 
--  ``accelerator`` (optional)
+-  ``accelerator`` (Only for ``type = "sevennet"`` and ``"mace"``)
 
+   **Format :** str (default: ``"none"``)
+
+   **Description :**
    Choose the GPU kernels separately in ``[sampling.solver]``, each
    ``[[observer.solver]]``, and ``[mlref.solver]``. The same option works
    with ASE and with TorchSim reference batches.

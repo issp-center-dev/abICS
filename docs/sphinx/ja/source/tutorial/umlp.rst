@@ -10,5 +10,5 @@ TorchSimで複数の構造をまとめて計算する方法やCPUで実行する
 インストール、入力の準備、2回のactive learningサイクル、反転度の読み方は
 `exampleの入門ガイド
 <https://github.com/issp-center-dev/abICS/blob/develop/examples/active_learning_umlp/README.ja.md>`_
-に沿って進めてください。GPU用の追加パッケージはabICSと別にインストールし、
+に沿って進めてください。モデル用のパッケージはabICSと別にインストールし、
 Python 3.12を使います。

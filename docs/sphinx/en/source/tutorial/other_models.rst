@@ -401,7 +401,8 @@ in the same Python environment as your job, without ``mpiexec``.
     $ abics_download_model sevennet 7net-omat
 
 You can also run ``abics_download_model input.toml`` to prepare the models
-selected in ``[sampling.solver]`` and any ``[[observer.solver]]`` sections.
+selected in ``[sampling.solver]``, any ``[[observer.solver]]`` sections and,
+for a pretrained reference model, ``[mlref.solver]``.
 SevenNet stores models in its package directory or ``~/.cache/sevennet``.
 Check that the printed path is readable on every compute node.
 ``abics_sampling`` and ``abics_postproc`` stop if a model is missing.
@@ -579,8 +580,9 @@ node and run this command once without ``mpiexec``.
 
     $ abics_download_model input.toml
 
-This prepares the models selected in ``[sampling.solver]`` and any
-``[[observer.solver]]`` sections. If you already know the model name, you
+This prepares the models selected in ``[sampling.solver]``, any
+``[[observer.solver]]`` sections and, for a pretrained reference model,
+``[mlref.solver]``. If you already know the model name, you
 can prepare it directly, for example with ``abics_download_model mace small``.
 
 ``abics_sampling`` and ``abics_postproc`` only read local files and stop

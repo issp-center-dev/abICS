@@ -24,7 +24,7 @@ below the number of recorded Monte Carlo runs the driver stops even in the middl
 or its training) and does not run the following stages.
 The error statistics of ``AL<n>`` evaluate the model trained on the data up to ``AL<n-1>`` and used in ``MC<n-1>``,
 so the model trained last in the loop is not evaluated by itself. With ``evaluate_final_model = true`` one more
-first-principles step ``AL<max_iterations>`` is run after the last Monte Carlo run (without training), leaving the
+reference step ``AL<max_iterations>`` is run after the last Monte Carlo run (without training), leaving the
 error statistics of the final model in ``AL<max_iterations>/convergence.dat`` and ``al_summary.dat``.
 ``[sampling] reload = true`` cannot be used (an interrupted sampling run is moved aside and repeated).
 A lock file ``al_driver/abics_al.lock`` prevents two ``abics_al`` from running in the same directory.
@@ -78,7 +78,7 @@ Key words
 
   **Format :** bool (default: false)
 
-  **Description :** Once exactly ``max_iterations`` Monte Carlo runs exist, run the first-principles step
+  **Description :** Once exactly ``max_iterations`` Monte Carlo runs exist, run the reference step
   ``AL<max_iterations>`` once more to evaluate the final model (without the training and sampling that would
   follow). The configurations sampled in ``MC<max_iterations-1>`` are calculated with the reference solver and
   compared with the predictions of the final model; the statistics are written to

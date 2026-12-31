@@ -85,7 +85,8 @@
 
 - ``[mlref.integrated]`` サブセクション(``exec_mode = "integrated"`` のとき)
 
-    SevenNet, MACE, CHGNet, Orb では ``retries`` のみ指定できます. 他の項目は外部ソルバー用です.
+    SevenNet, MACE, CHGNet, Orb では ``retries`` のみ指定できます. 他の項目は外部ソルバー用で,
+    指定するとエラーで停止します.
 
     -  ``nworkers``
 
@@ -250,6 +251,8 @@ ASE と TorchSim の両方で ``float32-highest`` を使います.
 ``relax = false`` と ``perturb = 0.0`` を指定します. 原子の直交座標を固定する場合は
 セルも固定してください. 座標に制約がある場合, サンプリング時に出力される
 ``structure_norel.*.seldyn.npy`` を VASP ファイルと一緒に保存してください.
+このファイルは ``[mlref.solver]`` で MLIP を指定している場合にだけ出力されるため,
+``abics_sampling`` を実行する前に設定してください.
 
 参照計算が終わったら ``abics_train input.toml`` を実行し, 通常の MPI コマンドでサンプリングします.
 ``[al]`` を設定して ``abics_al input.toml`` でループ全体を実行することもできます.
@@ -283,6 +286,14 @@ Orb では ``orb-models==0.7.0`` を使います.
    backend = "torchsim"
    size = 8
 
+検証済みの PyTorch と TorchSim の組み合わせでは, ``abics_mlref`` や ``abics_al`` を
+実行するシェルまたはジョブスクリプトで TorchDynamo を無効にしてください.
+無効にしないと, バッチ内の構造数が変わったときにコンパイルが失敗することがあります.
+
+.. code-block:: sh
+
+   export TORCHDYNAMO_DISABLE=1
+
 ``exec_mode = "integrated"`` のまま, 同じ ``abics_mlref`` または ``abics_al``
 コマンドを実行します. モデル, デバイス, 緩和条件は引き続き ``[mlref.solver]``
 で設定します. この例では全レプリカの 40 配置を 8 配置ずつ 5 組に分けて計算します.
@@ -298,17 +309,20 @@ Orb では ``orb-models==0.7.0`` を使います.
 バックエンド, モデル, アクセラレータは変更しないでください.
 
 静的計算のほか, FIRE, BFGS, LBFGS を使った緩和や多段階緩和が可能です.
-収束は構造ごとに判定します. 各段階のステップ数と最大力は ``baseinput0/stdout``
-で確認できます. セルを緩和する場合はセルに働く力も収束判定に含めます.
+収束は構造ごとに判定します. 計算が完了した構造では, 各段階のステップ数と最大力を
+``baseinput0/stdout`` に記録します. 収束しなかった構造では, 同じ内容がエラーメッセージに
+出力されます. セルを緩和する場合はセルに働く力も収束判定に含めます.
 原子を固定する場合は ``relax_cell = false`` としてください.
 一部の座標成分だけを固定する場合や CHGNet を使う場合は, ``[mlref.batch]``
 を省略して ASE を使います. 数値精度や最適化の経路の違いにより, 緩和後のエネルギーが
 ASE と異なることがあります.
 
 SevenNet と MACE の GPU 高速化 (任意)
-""""""""""""""""""""""""""""""""""""""""""""""""""""
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-上の MACE の例で cuEquivariance を使うには, 対応するパッケージをインストールし,
+上の MACE の例で cuEquivariance を使うには, ``cuequivariance-torch`` と, CUDA の
+バージョンに合った ``cuequivariance-ops-torch`` (CUDA 12 では
+``cuequivariance-ops-torch-cu12``) をインストールし,
 ``[mlref.solver]`` の ``device = "cuda"`` の直後に ``accelerator = "cueq"`` を追加します.
 最初の緩和ステージより前に記述してください. ``[mlref.batch]`` の有無にかかわらず使えます.
 

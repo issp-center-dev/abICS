@@ -342,8 +342,11 @@
    **説明 :**
    モデルの評価に用いるデバイスを指定します (例: ``"cpu"``, ``"cuda"``). デフォルト値 = "cpu".
 
--  ``accelerator`` (省略可)
+-  ``accelerator`` (``type = "sevennet"``, ``"mace"`` のみ)
 
+   **形式 :** str型 (デフォルトは ``"none"``)
+
+   **説明 :**
    ``[sampling.solver]``, 各 ``[[observer.solver]]``, ``[mlref.solver]`` で
    GPU の計算カーネルを個別に選択できます. ASE と TorchSim のバッチ参照計算で
    共通の設定です.

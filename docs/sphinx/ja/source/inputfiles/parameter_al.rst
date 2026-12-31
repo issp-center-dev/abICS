@@ -25,7 +25,7 @@ libEnsemble (``pip install libensemble``) と ``[mlref.solver]`` の ``path``,
 そこで止まり, その先のステージは実行しません.
 ``AL<n>`` の誤差統計は「``AL<n-1>`` までのデータで訓練し ``MC<n-1>`` で使ったモデル」の評価なので,
 ループの最後に訓練したモデル自体は評価されません. ``evaluate_final_model = true`` にすると, 最後のモンテカルロ計算の
-あとに第一原理計算のステップ ``AL<max_iterations>`` をもう 1 回だけ(訓練はせずに)実行し, 最終モデルの誤差統計を
+あとに参照計算のステップ ``AL<max_iterations>`` をもう 1 回だけ(訓練はせずに)実行し, 最終モデルの誤差統計を
 ``AL<max_iterations>/convergence.dat`` と ``al_summary.dat`` に残します.
 ``[sampling] reload = true`` は使えません(中断したサンプリングは退避してやり直す方式のため).
 同じディレクトリで 2 つの ``abics_al`` が動かないよう ``al_driver/abics_al.lock`` を置きます.
@@ -79,7 +79,7 @@ libEnsemble (``pip install libensemble``) と ``[mlref.solver]`` の ``path``,
 
    **形式 :** bool型 (デフォルトは false)
 
-   **説明 :** ちょうど ``max_iterations`` 回のモンテカルロ計算が揃ったあと, 最終モデルを評価するために第一原理計算の
+   **説明 :** ちょうど ``max_iterations`` 回のモンテカルロ計算が揃ったあと, 最終モデルを評価するために参照計算の
    ステップ ``AL<max_iterations>`` をもう 1 回実行します(そのあとの訓練とサンプリングは行いません).
    ``MC<max_iterations-1>`` でサンプリングした配置を参照ソルバーで計算し, 最終モデルの予測と比較した誤差統計を
    ``AL<max_iterations>/convergence.dat`` に書きます. 参照計算 ``ndata`` × ``nreplicas`` 本分のコストがかかります.

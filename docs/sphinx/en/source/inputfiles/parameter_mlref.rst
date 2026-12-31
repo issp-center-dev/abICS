@@ -87,7 +87,8 @@ Key words
 
 - ``[mlref.integrated]`` subsection (for ``exec_mode = "integrated"``)
 
-  Only ``retries`` applies to native MLIPs. All other options require an external solver.
+  Native MLIPs accept only ``retries``. The other options are for external solvers,
+  and setting one of them with a native MLIP stops with an error.
 
   - ``nworkers``
 
@@ -247,7 +248,9 @@ FIRE prepares each structure for BFGS. Only the last stage must converge.
 For a static energy, remove both stage tables and set ``relax = false`` and
 ``perturb = 0.0``. For fixed Cartesian positions, also keep the cell fixed.
 When coordinates are constrained, keep the ``structure_norel.*.seldyn.npy``
-files saved by sampling alongside the VASP files.
+files saved by sampling alongside the VASP files. Sampling writes these files
+only when ``[mlref.solver]`` already selects an MLIP, so set it before you run
+``abics_sampling``.
 
 After a successful step, run ``abics_train input.toml`` and the usual MPI sampling
 command. Alternatively, configure ``[al]`` and run ``abics_al input.toml`` for the full loop.
@@ -282,6 +285,14 @@ to the example above.
    backend = "torchsim"
    size = 8
 
+With the tested PyTorch and TorchSim versions, disable TorchDynamo in each
+shell or job script before running ``abics_mlref`` or ``abics_al``. Otherwise,
+compilation can fail as the number of structures in a batch changes.
+
+.. code-block:: sh
+
+   export TORCHDYNAMO_DISABLE=1
+
 Keep ``exec_mode = "integrated"`` and run the same ``abics_mlref`` or
 ``abics_al`` command. The model, device and relaxation settings remain in
 ``[mlref.solver]``. The 40 configurations in this example are initially
@@ -298,17 +309,21 @@ You can reduce ``size`` on restart. Keep the backend, model and accelerator
 unchanged to reuse completed results.
 
 TorchSim supports static calculations and FIRE, BFGS and LBFGS relaxation,
-including multiple stages. Each structure stops independently. Check
-``baseinput0/stdout`` for the step count and maximum force of each stage.
+including multiple stages. Each structure stops independently. For a
+completed structure, ``baseinput0/stdout`` records the step count and maximum
+force of each stage. For a structure that did not converge, the same record
+appears in the error message instead.
 With a variable cell the convergence test includes cell forces. To fix
 whole atoms, set ``relax_cell = false``. For partial Cartesian constraints
 or CHGNet, omit ``[mlref.batch]`` to use ASE. Differences in arithmetic
 and optimizer trajectories can lead to different relaxed energies.
 
 Optional GPU acceleration for SevenNet and MACE
-""""""""""""""""""""""""""""""""""""""""""""""""""""
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-For the MACE example above, install cuEquivariance and add
+For the MACE example above, install cuEquivariance (``cuequivariance-torch``
+and the ``cuequivariance-ops-torch`` package for your CUDA version, e.g.
+``cuequivariance-ops-torch-cu12``) and add
 ``accelerator = "cueq"`` to ``[mlref.solver]`` alongside ``device = "cuda"``,
 before the first relaxation stage. This works with or without ``[mlref.batch]``.
 
