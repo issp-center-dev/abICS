@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 from pymatgen.core import Structure
 
-from abics.applications.latgas_abinitio_interface.params import DFTParams
+from abics.applications.latgas_abinitio_interface.params import ALParams, DFTParams
 from abics.applications.latgas_abinitio_interface.util import backup_solver_inputs
 
 
@@ -86,13 +86,14 @@ class TestModelSelection(unittest.TestCase):
         from abics.applications.latgas_abinitio_interface import orb
         from abics.applications.latgas_abinitio_interface.base_solver import create_solver
 
-        for options, path, modern in (
-            ({"pretrained": "orb-v3-direct-inf-omat"}, "/cached/model", True),
-            ({"use_pretrained": False}, "base/deployed.ckpt", False),
-            ({"use_pretrained": False, "checkpoint": "local.ckpt"},
+        for params_class, options, path, modern in (
+            (ALParams, {"pretrained": "orb-v3-direct-inf-omat"}, "/cached/model", True),
+            (DFTParams, {"pretrained": "orb-v3-direct-inf-omat"}, "/cached/model", True),
+            (DFTParams, {"use_pretrained": False}, "base/deployed.ckpt", False),
+            (DFTParams, {"use_pretrained": False, "checkpoint": "local.ckpt"},
              str(Path.cwd() / "local.ckpt"), True),
         ):
-            params = DFTParams.from_dict({"type": "orb", "device": "cuda:1", **options})
+            params = params_class.from_dict({"type": "orb", "device": "cuda:1", **options})
             solver = create_solver("orb", params)
             args = (object(), object()) if modern else (object(),)
             loader = MagicMock(return_value=args if modern else args[0])
@@ -107,7 +108,8 @@ class TestModelSelection(unittest.TestCase):
                 else:
                     resolve.assert_not_called()
                 select.assert_called_once_with(params.pretrained or orb.DEFAULT_ORB_MODEL)
-                loader.assert_called_once_with(weights_path=path, device="cuda:1", compile=False)
+                precision = "float32-highest" if params_class is ALParams else "float32-high"
+                loader.assert_called_once_with(weights_path=path, device="cuda:1", precision=precision, compile=False)
                 module.ORBCalculator.assert_called_once_with(*args, device="cuda:1")
 
     def test_independent_solver_accelerators(self):

@@ -15,6 +15,18 @@ from torch_sim.optimizers.cell_filters import CellFilter
 from .accelerator import accelerator_versions, build_calculator
 
 
+def _orb_model(model, pretrained, device, dtype):
+    from .orb import REFERENCE_PRECISION, load_orb_model
+
+    loaded = load_orb_model(model, pretrained, device, REFERENCE_PRECISION)
+    if not isinstance(loaded, tuple):
+        raise ValueError("Orb batching requires the atoms adapter from orb-models 0.7.0. "
+                         "Upgrade orb-models or omit [mlref.batch] to use ASE.")
+    from torch_sim.models.orb import OrbModel
+
+    return OrbModel(*loaded, device=device, dtype=dtype)
+
+
 def _optimizer(stage):
     """Translate abICS settings to TorchSim initialization and step arguments."""
     opts = stage.optimizer_options
@@ -43,6 +55,10 @@ class TorchSimBatch:
             self.adapter = SevenNetModel
             self.options = dict(device=params.device, modal=params.modal)
             package, precision = "sevenn", "float32"
+        elif params.solver.lower() == "orb":
+            self.adapter = _orb_model
+            self.options = dict(pretrained=params.pretrained, device=device, dtype=torch.float32)
+            package, precision = "orb-models", "float32"
         else:
             from torch_sim.models.mace import MaceModel
 

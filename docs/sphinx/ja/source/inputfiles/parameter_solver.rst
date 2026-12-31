@@ -9,7 +9,7 @@
 
 - 機械学習ポテンシャル
 
-   - SevenNet, MACE, CHGNet で直接参照エネルギーを計算できます.
+   - SevenNet, MACE, CHGNet, Orb で直接参照エネルギーを計算できます.
      ``[mlref] exec_mode = "integrated"`` とし, ``path`` と ``base_input_dir`` は省略します.
      サンプリングと参照計算には別々のモデルを指定できます.
 

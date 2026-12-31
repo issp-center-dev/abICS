@@ -81,6 +81,26 @@ class TestNativeReferences(unittest.TestCase):
         params = mlip.create_solver.call_args.args[1]
         self.assertEqual(params.checkpoint, str(self.checkpoint.resolve()))
 
+    def test_orb_reference(self):
+        name = "orb-v3-conservative-20-omat"
+        self.options.update(type="orb", pretrained=name)
+        self.assertEqual(pretrained_models(self.root, include_reference=True), [("orb", name)])
+        self.assertEqual(self.step(), 0)
+        mlip.resolve_pretrained_checkpoint.assert_called_once_with("orb", name)
+        self.assertEqual(mlip.create_solver.call_args.args[0], "orb")
+
+    def test_orb_batch_with_local_checkpoint(self):
+        self.options.clear()
+        self.options.update(type="orb", use_pretrained=False, checkpoint=str(self.checkpoint))
+        self.assertEqual(pretrained_models(self.root, include_reference=True), [])
+        backend = self.batch()
+        backend.calculate.side_effect = lambda group: [(-1.0, s, []) for s in group]
+        self.assertEqual(self.step(), 0)
+        mlip.resolve_pretrained_checkpoint.assert_not_called()
+        backend.load.assert_called_once_with(str(self.checkpoint.resolve()))
+        backend.calculate.assert_called_once()
+        mlip.create_solver.assert_not_called()
+
     def test_invalid_execution_and_missing_checkpoint(self):
         self.root["mlref"]["exec_mode"] = "staged"
         with self.assertRaisesRegex(SystemExit, "integrated"):
@@ -249,7 +269,7 @@ class TestNativeReferences(unittest.TestCase):
         ref["batch"] = {"backend": "torchsim"}
         for solver in ("chgnet", "user"):
             self.options["type"] = solver
-            with self.assertRaisesRegex(ValueError, "SevenNet or MACE"):
+            with self.assertRaisesRegex(ValueError, "SevenNet, MACE or Orb"):
                 self.step()
         self.options["type"] = "mace"
         base = self.root["config"]["base_structure"][0]

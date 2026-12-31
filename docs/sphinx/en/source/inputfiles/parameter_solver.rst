@@ -8,7 +8,7 @@ These sections specify the parameters of solvers, which calculate the energy of 
 
 - Machine learning potentials
 
-   - SevenNet, MACE and CHGNet can calculate reference energies directly.
+   - SevenNet, MACE, CHGNet and Orb can calculate reference energies directly.
      Use ``[mlref] exec_mode = "integrated"`` and omit ``path`` and ``base_input_dir``.
      The sampling model and the reference model can be different.
 

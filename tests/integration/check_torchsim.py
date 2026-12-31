@@ -15,20 +15,23 @@ from abics.applications.latgas_abinitio_interface.pretrained import resolve_pret
 
 
 def check(solver):
-    seven = solver == "sevennet"
-    options = dict(type=solver, pretrained="7net-omni" if seven else "small", device="cpu")
-    if seven:
-        options["modal"] = "mpa"
+    options = dict(type=solver, device="cpu")
+    if solver == "sevennet":
+        options.update(pretrained="7net-omni", modal="mpa")
+    elif solver == "mace":
+        options["pretrained"] = "small"
     params = ALParams.from_dict(dict(options, relax=False))
     model = TorchSimBatch(params)
     model.load(resolve_pretrained_checkpoint(solver, params.pretrained))
+    if solver == "orb":
+        assert torch.get_float32_matmul_precision() == "highest"
     ase = create_solver(solver, params)
     ase.input.from_directory(".")
     inputs = [
         Structure(np.eye(3) * 5.5, ["Si", "Si"], [[0, 0, 0], [0.25, 0.25, 0.26]]),
         Structure(np.eye(3) * 4.1, ["Al"], [[0, 0, 0]]),
     ]
-    tol = 2e-4 if seven else 1e-9
+    tol = 1e-9 if solver == "mace" else 2e-4
     for group in (inputs, inputs[:1]):
         atoms = [AseAtomsAdaptor.get_atoms(s) for s in group]
         out = model(model._state(atoms))

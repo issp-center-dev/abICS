@@ -78,7 +78,7 @@ Key words
             This process prepares configurations, evaluates them and collects the results.
             It uses serial logging unless you supply a ``[log]`` section.
 
-            SevenNet, MACE and CHGNet run directly in this process. See the example below.
+            SevenNet, MACE, CHGNet and Orb run directly in this process. See the example below.
             For external solvers install libEnsemble (``pip install libensemble``), set
             ``path`` and ``run_scheme = "subprocess"`` in ``[mlref.solver]``, and configure
             ``[mlref.integrated]``. libEnsemble launches the solver with MPI and splits
@@ -233,8 +233,13 @@ five configurations per replica (40 in total) in sequence on one GPU.
 Use ``device = "cpu"`` for CPU execution. No solver executable, input template,
 libEnsemble or user-defined Python function is needed.
 
-The same settings work with ``type = "sevennet"`` or ``"chgnet"``. Remove
+The same settings work with ``type = "sevennet"``, ``"chgnet"`` or ``"orb"``. Remove
 ``pretrained = "small"`` to use the package default or choose a name for that solver.
+For Orb, the default is ``"orb-v3-conservative-20-omat"``. Local Orb checkpoints
+must match this architecture. Orb reference calculations use ``float32-highest``
+with both ASE and TorchSim to reduce the effect of batch size on GPU energies.
+This can be slower than the ``float32-high`` setting used for sampling.
+
 For a local file, replace ``pretrained`` with ``use_pretrained = false`` and
 ``checkpoint = "./models/my_model.model"`` (MACE example). Reference jobs never download weights.
 
@@ -254,11 +259,13 @@ Incomplete results are recalculated from that input without a second perturbatio
 Evaluating several structures at once with TorchSim
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-By default, abICS uses ASE to evaluate one structure at a time. For SevenNet
-or MACE, you can use TorchSim to evaluate several structures together on one
+By default, abICS uses ASE to evaluate one structure at a time. For SevenNet,
+MACE or Orb, you can use TorchSim to evaluate several structures together on one
 device. In a Python 3.12 environment with the solver and PyTorch installed,
-run ``python -m pip install torch-sim-atomistic==0.6.0``. Add the following
-table to the example above.
+run ``python -m pip install torch-sim-atomistic==0.6.0``. For Orb, install
+``orb-models==0.7.0`` in the same environment. If you use ``orb-models==0.5.5``,
+omit ``[mlref.batch]`` and use ASE. To enable batching, add the following table
+to the example above.
 
 .. code-block:: toml
 

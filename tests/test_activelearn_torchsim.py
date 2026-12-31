@@ -82,6 +82,18 @@ class TestTorchSim(unittest.TestCase):
             self.assertGreater(log[0]["fmax"], 0.02)
             self.assertLess(log[1]["fmax"], 0.02)
 
+    def test_orb_requires_atoms_adapter(self):
+        from unittest.mock import patch
+
+        from abics.applications.latgas_abinitio_interface import activelearn_torchsim as backend, orb
+
+        params = ALParams.from_dict(dict(type="orb", device="cpu"))
+        with patch.object(backend, "version", return_value="test"), \
+                patch.object(orb, "load_orb_model", return_value=object()):
+            batch = backend.TorchSimBatch(params)
+            with self.assertRaisesRegex(ValueError, "omit .*mlref.batch"):
+                batch.load("checkpoint")
+
     def test_accelerator_selection(self):
         import sys
         from types import SimpleNamespace

@@ -22,7 +22,7 @@ from ...util import expand_path, expand_cmd_path
 from .accelerator import select_accelerator
 
 
-MLIP_SOLVERS = ("sevennet", "mace", "chgnet")
+MLIP_SOLVERS = ("sevennet", "mace", "chgnet", "orb")
 
 
 def native_reference(mlref):
@@ -39,8 +39,8 @@ def reference_batch_size(mlref):
         raise ValueError("[mlref.batch] accepts only backend and size")
     if batch.get("backend") != "torchsim":
         raise ValueError('[mlref.batch] requires backend = "torchsim"')
-    if mlref.get("solver", {}).get("type", "").lower() not in ("sevennet", "mace"):
-        raise ValueError("[mlref.batch] requires a SevenNet or MACE reference")
+    if mlref.get("solver", {}).get("type", "").lower() not in ("sevennet", "mace", "orb"):
+        raise ValueError("[mlref.batch] requires a SevenNet, MACE or Orb reference")
     size = batch.get("size", 1)
     if type(size) is not int or size < 1:
         raise ValueError("[mlref.batch] size must be a positive integer")
@@ -159,7 +159,7 @@ class DFTParams:
         params.optimizer = d.get("optimizer", params.optimizer)
         params.optimizer_options = d.get("optimizer_options", params.optimizer_options)
         params.device = d.get("device", "cpu")
-        if params.solver.lower() in MLIP_SOLVERS + ("orb",):
+        if params.solver.lower() in MLIP_SOLVERS:
             params._read_model_settings(d)
             if params.relax:
                 params._read_relaxation(d)

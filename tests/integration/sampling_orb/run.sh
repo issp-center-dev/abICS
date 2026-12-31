@@ -12,3 +12,4 @@ grep -q "^type = 'orb'" input.toml
 python -m abics.scripts.download_model input.toml
 mpiexec -np 2 --oversubscribe python -m abics.scripts.main input.toml
 python "$fixture/check.py"
+python "$fixture/../check_mlref_mlip.py"

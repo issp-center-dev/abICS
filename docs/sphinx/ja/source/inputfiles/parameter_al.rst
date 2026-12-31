@@ -8,7 +8,7 @@
 ``abics_train``(訓練), ``abics_sampling``(モンテカルロ)を ``AL0 → train → MC0 → AL1 → ...`` の順に,
 ``max_iterations`` 回のモンテカルロ計算が揃うまで繰り返します.
 ``abics_al`` は **mpiexec / srun を付けずに 1 プロセスで** 実行してください.
-``[mlref] exec_mode = "integrated"`` に自動で設定され, SevenNet, MACE, CHGNet は
+``[mlref] exec_mode = "integrated"`` に自動で設定され, SevenNet, MACE, CHGNet, Orb は
 このプロセス内で実行されます. 外部ソルバーで参照計算を行う場合のみ,
 libEnsemble (``pip install libensemble``) と ``[mlref.solver]`` の ``path``,
 ``run_scheme = "subprocess"`` が必要です. 訓練とサンプリングは

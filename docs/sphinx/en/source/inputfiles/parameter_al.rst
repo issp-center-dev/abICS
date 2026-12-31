@@ -8,7 +8,7 @@ Settings of ``abics_al``, which runs the whole active-learning loop as one progr
 ``abics_train`` (training) and ``abics_sampling`` (Monte Carlo) in the order
 ``AL0 -> train -> MC0 -> AL1 -> ...`` until ``max_iterations`` Monte Carlo runs exist.
 Run ``abics_al`` **as a single process, without mpiexec or srun**. It sets
-``[mlref] exec_mode = "integrated"`` and runs SevenNet, MACE or CHGNet in process.
+``[mlref] exec_mode = "integrated"`` and runs SevenNet, MACE, CHGNet or Orb in process.
 Only external reference solvers require libEnsemble (``pip install libensemble``),
 ``path`` and ``run_scheme = "subprocess"`` in ``[mlref.solver]``.
 The driver launches training and sampling with ``train_command`` and ``sampling_command``.

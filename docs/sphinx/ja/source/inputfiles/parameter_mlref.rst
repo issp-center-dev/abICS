@@ -76,7 +76,7 @@
             このプロセスが配置の生成から参照計算, 結果の回収までを行います.
             ``[log]`` を省略すると MPI を使わずにログを出力します.
 
-            SevenNet, MACE, CHGNet はこのプロセス内で実行します. 下記の設定例を参照してください.
+            SevenNet, MACE, CHGNet, Orb はこのプロセス内で実行します. 下記の設定例を参照してください.
             外部ソルバーを使う場合は libEnsemble をインストールし (``pip install libensemble``),
             ``[mlref.solver]`` に ``path`` と ``run_scheme = "subprocess"`` を指定します.
             MPI での起動方法は ``[mlref.integrated]`` で設定します. libEnsemble はコマンドを
@@ -85,7 +85,7 @@
 
 - ``[mlref.integrated]`` サブセクション(``exec_mode = "integrated"`` のとき)
 
-    SevenNet, MACE, CHGNet では ``retries`` のみ指定できます. 他の項目は外部ソルバー用です.
+    SevenNet, MACE, CHGNet, Orb では ``retries`` のみ指定できます. 他の項目は外部ソルバー用です.
 
     -  ``nworkers``
 
@@ -233,8 +233,14 @@
 CPU を使う場合は ``device = "cpu"`` とします. ソルバーの実行ファイルや入力テンプレート,
 libEnsemble, ユーザー定義の Python 関数は不要です.
 
-``type = "sevennet"`` や ``"chgnet"`` でも同様です. ``pretrained = "small"`` の行を削除して
+``type = "sevennet"``, ``"chgnet"``, ``"orb"`` でも同様です. ``pretrained = "small"`` の行を削除して
 デフォルトのモデルを使うか, 各ソルバーに対応するモデル名に変更してください.
+Orb のデフォルトは ``"orb-v3-conservative-20-omat"`` です. 手元の Orb の重みを使う場合は
+このモデルと同じ構成のものを用意してください.
+Orb の参照計算では GPU でのエネルギーのバッチサイズ依存性を抑えるため,
+ASE と TorchSim の両方で ``float32-highest`` を使います.
+サンプリング時の ``float32-high`` より計算に時間がかかる場合があります.
+
 手元のファイルを使う場合は ``pretrained`` の代わりに ``use_pretrained = false`` と
 ``checkpoint = "./models/my_model.model"`` (MACE の例) を指定します.
 参照計算中にモデルをダウンロードすることはありません.
@@ -255,11 +261,13 @@ libEnsemble, ユーザー定義の Python 関数は不要です.
 TorchSim で複数の構造をまとめて計算する
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-デフォルトでは ASE で構造を 1 つずつ計算します. SevenNet と MACE では
+デフォルトでは ASE で構造を 1 つずつ計算します. SevenNet, MACE, Orb では
 TorchSim を使い, 1 台のデバイスで複数の構造をまとめて計算できます.
 使用するソルバーと PyTorch をインストールした Python 3.12 の環境で
-``python -m pip install torch-sim-atomistic==0.6.0`` を実行し,
-上の入力例に次の表を追加してください.
+``python -m pip install torch-sim-atomistic==0.6.0`` を実行します.
+Orb では同じ環境に ``orb-models==0.7.0`` をインストールしてください.
+``orb-models==0.5.5`` を使う場合は ``[mlref.batch]`` を省略し, ASE で計算してください.
+バッチ計算を有効にするには, 上の入力例に次の表を追加します.
 
 .. code-block:: toml
 

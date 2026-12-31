@@ -165,6 +165,8 @@ jobs:
             package: sevenn==0.13.0
           - solver: mace
             package: mace-torch==0.3.17
+          - solver: orb
+            package: orb-models==0.7.0
     env:
       OMP_NUM_THREADS: "1"
     steps:
@@ -182,4 +184,5 @@ jobs:
       run: |
         python -m unittest -v tests.test_activelearn_torchsim tests.test_activelearn_mlip
         if [ "${{ matrix.solver }}" = mace ]; then abics_download_model mace small; fi
+        if [ "${{ matrix.solver }}" = orb ]; then abics_download_model orb; fi
         python tests/integration/check_torchsim.py "${{ matrix.solver }}"
