@@ -240,6 +240,26 @@ def mark_stage_done(stage_dir: str, attempt: int) -> None:
         f.write(f"finished {datetime.datetime.now().isoformat()} after {attempt} attempt(s)\n")
 
 
+OBSOLETE_SUFFIX = ".obsolete"
+"""Suffix of a stage directory that is being discarded."""
+
+
+def discard_stages(input_dir: str, stages) -> None:
+    """Remove the directories of ``stages``, which depend on a result that is being replaced.
+
+    Each directory is renamed before it is deleted.  The rename is atomic, so
+    an interruption cannot leave a directory that still holds its completion
+    marker under the name of a stage.
+    """
+    for stage in stages:
+        sdir = al.stage_dir(input_dir, stage)
+        obsolete = sdir + OBSOLETE_SUFFIX
+        shutil.rmtree(obsolete, ignore_errors=True)  # left by an interrupted removal
+        if os.path.isdir(sdir):
+            os.rename(sdir, obsolete)
+            shutil.rmtree(obsolete, ignore_errors=True)
+
+
 def run_task_stages(
     task: ReferenceTask,
     solver,
@@ -255,6 +275,11 @@ def run_task_stages(
     marker file (:data:`DONE_MARKER`) exists is not run again (resume after
     interruption); a stage with output but no marker is rerun, because the
     output may be that of an interrupted run.
+
+    A stage starts from the result of the stage before it.  When a stage has
+    to run, the later stages are therefore discarded first, and the input of
+    the stage itself is written again from the current result of its
+    predecessor, so that no result of a replaced structure is reused.
     """
     solver_input = solver.input
     solver_output = solver.output
@@ -268,11 +293,17 @@ def run_task_stages(
         # (OpenMX System.Name, for example). Load it even on resume, when
         # the input directory and completion marker already exist.
         solver_input.from_directory(alparams.base_input_dir[stage])
-        if stage > 0 and not os.path.isdir(sdir):
-            al.write_next_stage_input(solver_input, structure, task.input_dir, stage)
         parsed = try_parse(solver_output, sdir, solver_input) if stage_done(sdir) else None
-        if parsed is None and stage_done(sdir):
-            os.remove(os.path.join(sdir, DONE_MARKER))  # marker without readable output: rerun
+        if parsed is None:
+            # Before anything of this stage changes: an interruption from here
+            # on must not leave a later stage that looks complete.
+            discard_stages(task.input_dir, range(stage + 1, nstages))
+            if stage_done(sdir):
+                os.remove(os.path.join(sdir, DONE_MARKER))  # marker without readable output: rerun
+            if stage > 0:
+                # also when the directory exists: its input may be incomplete or
+                # written from a result that has been replaced since
+                al.write_next_stage_input(solver_input, structure, task.input_dir, stage)
         status = "ok"
         attempt = 0
         while parsed is None and attempt <= retries:

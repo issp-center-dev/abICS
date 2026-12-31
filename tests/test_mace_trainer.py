@@ -168,6 +168,23 @@ class TestMaceTrainer(unittest.TestCase):
             self.trainer.new_baseinput("base")
         self.assertEqual(Path("base/deployed.model").read_bytes(), b"new")
 
+    def test_stage_two_export_is_deployed_when_fresh(self):
+        write = "open('{}', 'wb').write(b'{}')"
+        stage_one = write.format("spinel.model", "stage one")
+        stage_two = write.format("spinel_stagetwo.model", "stage two")
+        for script, expected in (
+            (stage_one, b"stage one"),
+            (stage_one + "; " + stage_two, b"stage two"),
+        ):
+            with self.subTest(expected=expected):
+                self.prepare_export()
+                # A stage-two model left in the template is not a result of this run.
+                Path("template/spinel_stagetwo.model").write_bytes(b"old stage two")
+                self.trainer.train_exe = [sys.executable, "-c", script]
+                self.trainer.train()
+                self.trainer.new_baseinput("base")
+                self.assertEqual(Path("base/deployed.model").read_bytes(), expected)
+
     def test_deployment_checks_output_before_replacing_files(self):
         self.prepare_export()
         self.trainer.train_exe = [sys.executable, "-c", "open('spinel.model', 'wb').write(b'new')"]
