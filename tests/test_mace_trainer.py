@@ -5,8 +5,10 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from pymatgen.core import Structure
@@ -89,6 +91,100 @@ class TestMaceTrainer(unittest.TestCase):
         self.assertEqual(Path("data/generated/extra").read_text(), "data")
         self.assertTrue(Path("data/generated/structure.xyz").is_file())
 
+    def prepare_export(self, **settings):
+        Path("template").mkdir(exist_ok=True)
+        Path("template/input.yaml").write_text(yaml.safe_dump(dict(name="spinel", **settings)))
+        Path("template/spinel.model").write_bytes(b"old template model")
+        self.generate()
+
+    def test_export_directory(self):
+        train = Path("nested/train0")
+        absolute = str(Path.cwd() / "absolute")
+        for settings, flags, target in (
+            ({}, [], "spinel.model"),
+            ({"work_dir": "work"}, [], "work/spinel.model"),
+            ({"work_dir": "work", "model_dir": "exports"}, [], "exports/spinel.model"),
+            ({"model_dir": absolute}, [], absolute + "/spinel.model"),
+            ({"model_dir": "old"}, ["--model_dir=new", "--name", "test"], "new/test.model"),
+        ):
+            with self.subTest(settings=settings, flags=flags):
+                self.prepare_export(**settings)
+                self.trainer.train_exe = ["mace_run_train", *flags, "--config=input.yaml"]
+                cwd = Path.cwd()
+
+                def export(*args, cwd, **kwargs):
+                    self.assertEqual(cwd, train.absolute())
+                    model = cwd / target
+                    model.parent.mkdir(exist_ok=True)
+                    model.write_bytes(b"new model")
+
+                with patch("subprocess.run", side_effect=export):
+                    self.trainer.train(train)
+                self.trainer.new_baseinput("base", train)
+                self.assertEqual(Path.cwd(), cwd)
+                self.assertEqual(Path("base/deployed.model").read_bytes(), b"new model")
+                self.assertEqual(Path("base/input.yaml").read_bytes(), Path("template/input.yaml").read_bytes())
+                self.assertEqual(Path("template/spinel.model").read_bytes(), b"old template model")
+
+    def test_invalid_export_preserves_deployment(self):
+        base = Path("base")
+        base.mkdir()
+        (base / "deployed.model").write_bytes(b"previous model")
+        (base / "input.yaml").write_bytes(b"previous settings")
+        for directory, old, script in (
+            (".", True, "pass"),
+            ("exports", False, "pass"),
+            ("exports", True, "pass"),
+            ("exports", True, "open('exports/spinel.model', 'wb').close()"),
+        ):
+            with self.subTest(directory=directory, old=old, script=script):
+                self.prepare_export(model_dir=directory)
+                exports = Path("template") / directory
+                exports.mkdir(exist_ok=True)
+                if old:
+                    (exports / "spinel.model").write_bytes(b"old export")
+                self.trainer.train_exe = [sys.executable, "-c", script]
+                with self.assertRaisesRegex(RuntimeError, "spinel.model"):
+                    self.trainer.train()
+                self.assertFalse(self.trainer.is_trained)
+                with self.assertRaises(RuntimeError):
+                    self.trainer.new_baseinput(base)
+                self.assertEqual((base / "deployed.model").read_bytes(), b"previous model")
+                self.assertEqual((base / "input.yaml").read_bytes(), b"previous settings")
+
+    def test_failed_retry_clears_previous_success(self):
+        self.prepare_export()
+        self.trainer.train_exe = [sys.executable, "-c", "open('spinel.model', 'wb').write(b'new')"]
+        self.trainer.train()
+        self.trainer.new_baseinput("base")
+        self.prepare_export()
+        cwd = Path.cwd()
+        self.trainer.train_exe = [sys.executable, "-c", "raise SystemExit(1)"]
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.trainer.train()
+        self.assertEqual(Path.cwd(), cwd)
+        self.assertFalse(self.trainer.is_trained)
+        with self.assertRaises(RuntimeError):
+            self.trainer.new_baseinput("base")
+        self.assertEqual(Path("base/deployed.model").read_bytes(), b"new")
+
+    def test_deployment_checks_output_before_replacing_files(self):
+        self.prepare_export()
+        self.trainer.train_exe = [sys.executable, "-c", "open('spinel.model', 'wb').write(b'new')"]
+        self.trainer.train()
+        base = Path("base")
+        base.mkdir()
+        (base / "deployed.model").write_bytes(b"previous model")
+        (base / "input.yaml").write_bytes(b"previous settings")
+        with self.assertRaisesRegex(ValueError, "training directory"):
+            self.trainer.new_baseinput(base, train_dir="other")
+
+        Path("train/spinel.model").write_bytes(b"changed")
+        with self.assertRaisesRegex(RuntimeError, "spinel.model"):
+            self.trainer.new_baseinput(base)
+        self.assertEqual((base / "deployed.model").read_bytes(), b"previous model")
+        self.assertEqual((base / "input.yaml").read_bytes(), b"previous settings")
+
     @unittest.skipUnless(shutil.which("mace_run_train"), "MACE is optional")
     def test_train_and_fine_tune(self):
         from abics.applications.latgas_abinitio_interface.mace import MaceSolver
@@ -97,9 +193,10 @@ class TestMaceTrainer(unittest.TestCase):
         config = yaml.safe_load((example / "mace_train_input/train/input.yaml").read_text())
         config.update(max_num_epochs=1, batch_size=3, valid_batch_size=1)
         # Fine-tune a small local checkpoint so the test needs no model download.
-        scratch = dict(config, E0s="average", hidden_irreps="8x0e", r_max=3.5)
+        scratch = dict(config, E0s="average", hidden_irreps="8x0e", r_max=3.5, model_dir="exports")
         del scratch["foundation_model"], scratch["multiheads_finetuning"]
-        Path("template").mkdir()
+        Path("template/exports").mkdir(parents=True)
+        Path("template/spinel.model").write_bytes(b"old template model")
 
         def train_and_reload(settings, destination):
             Path("template/input.yaml").write_text(yaml.safe_dump(settings))
