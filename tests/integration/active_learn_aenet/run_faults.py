@@ -20,8 +20,8 @@ exit status:
    rerun does not repeat the finished runs;
 5. the driver killed (SIGTERM) during the reference-data step leaves no
    lock and no processes, and the rerun keeps the finished runs;
-6. the driver killed during sampling: the rerun refuses while ``MC<n>`` is
-   recent, then moves it aside and repeats the sampling;
+6. the driver killed during sampling: restart with and without the explicit
+   override for a recently modified ``MC<n>``;
 7. the wall time: no progress is an error without resubmission; a stop
    after a finished stage exits with status 2 and runs ``resubmit_command``;
 8. ``ALloop.progress`` and the directories disagree: the driver refuses;
@@ -420,6 +420,7 @@ def scenario_driver_killed_in_mlref(tomlfile):
         proc.send_signal(signal.SIGTERM)
         output = finish(proc, expect=1, timeout=120)
         check("interrupted by SIGTERM" in output, "the interruption was not reported")
+        check("--force-sampling-restart" not in output, "sampling restart advice during reference calculations")
         check(not os.path.exists(os.path.join("al_driver", "abics_al.lock")), "the lock file was left behind")
         check(not os.path.exists("ALloop.progress"), "ALloop.progress was written by the killed run")
         wait_for_group_exit(proc, 30, "the killed abics_al")
@@ -446,6 +447,7 @@ def scenario_driver_killed_in_sampling():
         output = finish(proc, expect=1, timeout=120)
         check("interrupted by SIGTERM" in output and "terminating the stage" in output,
               "the interruption of the sampling stage was not reported")
+        check("120 s" in output and "--force-sampling-restart" in output, "missing sampling restart advice")
         wait_for_group_exit(proc, 60, "the killed abics_al")
         check(not processes("abics_sampling"), "abics_sampling is still alive")
     check(progress() == ["AL0", "train"], f"ALloop.progress = {progress()} after the kill")
@@ -454,17 +456,30 @@ def scenario_driver_killed_in_sampling():
     banner("6b. the rerun refuses while MC0 looks alive")
     output = run(["abics_al", tomlfile], expect=1, logname="s6_driver_refuses")
     check("a sampling run may still be active" in output, "the recent MC0 was not refused")
+    check("--force-sampling-restart" in output, "the restart override was not explained")
     check(os.path.isdir("MC0") and not glob.glob("al_driver/MC0.interrupted-*"), "MC0 was moved although recent")
 
-    banner("6c. an old unfinished MC0 is moved aside and the sampling repeated")
+    banner("6c. an explicit restart moves the recent MC0 aside and starts sampling again")
+    with background(["abics_al", tomlfile, "--force-sampling-restart"], "s6_force") as proc:
+        wait_until(lambda: glob.glob("al_driver/MC0.interrupted-*") and os.path.isdir("MC0"),
+                   60, "a fresh MC0 after the override")
+        proc.send_signal(signal.SIGTERM)
+        output = finish(proc, expect=1, timeout=120)
+        check("Skipping the inactivity check for MC0" in output, "the override was not reported")
+        wait_for_group_exit(proc, 60, "the interrupted restart")
+        check(not processes("abics_sampling"), "abics_sampling is still alive")
+    output = run(["abics_al", tomlfile], expect=1, logname="s6_refuses_again")
+    check("a sampling run may still be active" in output, "the override persisted across restarts")
+
+    banner("6d. an old unfinished MC0 is moved aside and the sampling repeated")
     age("MC0")
     output = run(["abics_al", tomlfile], expect=0, logname="s6_driver_rerun")
     check("the sampling run did not finish" in output, "the interrupted sampling was not reported")
     moved = glob.glob("al_driver/MC0.interrupted-*")
-    check(len(moved) == 1, f"moved-aside directories: {moved}")
+    check(len(moved) == 2, f"moved-aside directories: {moved}")
     check(progress() == ["AL0", "train", "MC0", "AL1", "train", "MC1"], f"ALloop.progress = {progress()}")
     check_outputs(tomlfile, 2)
-    print(f"  interrupted sampling kept in {moved[0]}")
+    print(f"  interrupted sampling kept in {moved}")
 
 
 def scenario_walltime():
@@ -530,6 +545,8 @@ def scenario_driver_sigkilled_in_sampling():
             output = run(["abics_al", tomlfile], expect=1, logname="s9_driver_refuses")
             check("Removing the stale lock file" in output, "the dead driver's lock was not recognized as stale")
             check("is still running (process group" in output, "the orphaned sampling stage was not detected")
+            output = run(["abics_al", tomlfile, "--force-sampling-restart"], expect=1, logname="s9_force_refuses")
+            check("is still running (process group" in output, "the override bypassed the running stage check")
             check(not os.path.exists(os.path.join("al_driver", "abics_al.lock")), "the lock was left after the refusal")
             check(os.path.exists(stage_record), "stage.pid was removed although the stage runs")
 

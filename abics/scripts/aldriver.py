@@ -19,6 +19,7 @@
 Usage::
 
     abics_al [input.toml] [--max-iterations N] [--evaluate-final-model] [--forget-durations]
+             [--force-sampling-restart]
 
 Exit status 0: the target number of Monte Carlo runs exists; 2: stopped
 because of the wall time (run again to continue); 1: a stage failed or
@@ -59,6 +60,12 @@ def main():
         "(same as [al] evaluate_final_model = true)",
     )
     parser.add_argument(
+        "--force-sampling-restart",
+        action="store_true",
+        help="After verifying all previous MPI ranks have exited, skip the sampling inactivity wait "
+             "for this restart only. Driver lock and running stage checks still apply.",
+    )
+    parser.add_argument(
         "--forget-durations",
         action="store_true",
         help="forget the recorded stage durations used for the wall-time decisions",
@@ -97,6 +104,7 @@ def main():
             args.max_iterations,
             args.forget_durations,
             True if args.evaluate_final_model else None,
+            force_sampling_restart=args.force_sampling_restart,
         )
     except DriverError as e:
         logger.error(str(e))
