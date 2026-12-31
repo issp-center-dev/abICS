@@ -36,6 +36,7 @@ import numpy as np
 
 from abics import __version__
 from .model_setup import perturb_structure
+from .run_paths import relative_to as _relative_to
 
 
 class Run(metaclass=ABCMeta):
@@ -334,15 +335,6 @@ class RunMpispawnReady(Run):
         # commspawn.Disconnect()
         # os.chdir(cwd)
         return 0
-
-
-def _relative_to(arg: str, directory: str) -> str:
-    """Return ``arg`` relative to ``directory`` if it is a path inside it."""
-    if os.path.isabs(arg):
-        directory = os.path.abspath(directory)
-        if os.path.commonpath([os.path.abspath(arg), directory]) == directory:
-            return os.path.relpath(arg, directory)
-    return arg
 
 
 def _spawn_wrapper(solver, args, rundir, statusdir):

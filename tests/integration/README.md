@@ -39,3 +39,19 @@ This launches two groups of two MPI children via the shell wrapper and checks th
 they return from `MPI_Finalize()`. On Intel MPI set `I_MPI_SPAWN=on`; test
 first without asynchronous progress, then with `I_MPI_ASYNC_PROGRESS=1`
 if necessary. The external timeout also bounds the spawn call itself.
+
+## Integrated OpenMX launcher smoke test (no OpenMX executable required)
+
+From the repository root, install libEnsemble and use the MPI launcher for
+the installed MPI distribution:
+
+```sh
+python -m pip install libensemble
+timeout 180s python -m tests.integration.openmx.test_integrated_launcher
+```
+
+Two real libEnsemble workers launch a fixture-backed mock executable which
+checks the relative input argument and execution directory. Both in-place and
+scratch modes are exercised with two OpenMX input stages, recorded OpenMX
+output files, a completed-stage restart, and a zero-exit failure in an
+unmarked stage. This verifies launch and file handling, not SCF accuracy.
