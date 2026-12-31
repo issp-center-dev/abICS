@@ -14,14 +14,71 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see http://www.gnu.org/licenses/.
 
+import io
 import os
 import shutil
 import unittest
 import tempfile
 import subprocess
 from pathlib import Path
+from unittest.mock import Mock, patch
 
+from abics.applications.latgas_abinitio_interface import run_base_mpi
 from abics.applications.latgas_abinitio_interface.run_base_mpi import _relative_to, _spawn_wrapper, _wait_spawn_status
+from abics.applications.latgas_abinitio_interface.user_function_solver import UserFunctionSolver
+
+
+class TestRunnerFailure(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        self.output_dir = tmp.name
+        self.calculate = Mock(return_value=0.0)
+        self.solver = UserFunctionSolver(self.calculate)
+        self.solver.output.get_results = Mock()
+        self.runner = run_base_mpi.Runner(
+            ".", self.solver, 1, None, solver_run_scheme="function"
+        )
+
+    @patch("sys.stderr", new_callable=io.StringIO)
+    @patch.object(run_base_mpi, "MPI")
+    def test_failed_solver_aborts_all_replicas(self, mpi, stderr):
+        mpi.COMM_WORLD.Get_size.return_value = 2
+        mpi.COMM_WORLD.Get_rank.return_value = 1
+        self.calculate.side_effect = RuntimeError("relaxation did not converge")
+        with self.assertRaisesRegex(RuntimeError, "did not converge"):
+            self.runner.submit(Mock(), self.output_dir)
+        mpi.COMM_WORLD.Abort.assert_called_once_with(1)
+        self.solver.output.get_results.assert_not_called()
+        for detail in ("rank 1", "UserFunction", self.output_dir, "did not converge"):
+            self.assertIn(detail, stderr.getvalue())
+
+    @patch.object(run_base_mpi, "MPI")
+    def test_serial_solver_failure_propagates(self, mpi):
+        mpi.COMM_WORLD.Get_size.return_value = 1
+        self.calculate.side_effect = RuntimeError("relaxation did not converge")
+        cwd = os.getcwd()
+        with self.assertRaisesRegex(RuntimeError, "did not converge"):
+            self.runner.submit(Mock(), self.output_dir)
+        mpi.COMM_WORLD.Abort.assert_not_called()
+        self.assertEqual(os.getcwd(), cwd)
+
+    def test_function_retry_can_recover(self):
+        self.calculate.side_effect = [RuntimeError("first attempt"), 0.0]
+        self.solver.input.update_info_by_structure(Mock())
+        status = self.runner.run.submit("UserFunction", self.solver.input, self.output_dir, rerun=1)
+        self.assertEqual(status, 0)
+        self.assertEqual(self.calculate.call_count, 2)
+
+    @patch("sys.stderr", new_callable=io.StringIO)
+    @patch.object(run_base_mpi, "MPI")
+    def test_unreadable_output_still_aborts(self, mpi, stderr):
+        self.solver.output.get_results.side_effect = ValueError("incomplete output")
+        with self.assertRaisesRegex(ValueError, "incomplete output"):
+            self.runner.submit(Mock(), self.output_dir)
+        mpi.COMM_WORLD.Abort.assert_called_once_with(1)
+        self.assertIn("the solver output could not be read", stderr.getvalue())
 
 
 class TestRelativeTo(unittest.TestCase):
