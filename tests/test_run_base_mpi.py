@@ -15,6 +15,7 @@
 # along with this program.  If not, see http://www.gnu.org/licenses/.
 
 import os
+import shutil
 import unittest
 import tempfile
 import subprocess
@@ -79,12 +80,12 @@ class TestSpawnWrapper(unittest.TestCase):
         self.assertEqual(len(list(self.statusdir.glob("*.done"))), 2)
 
     def test_failed_solver_and_failed_cd(self):
-        self.assertNotEqual(self.run_wrapper("/bin/false", []).returncode, 0)
+        self.assertNotEqual(self.run_wrapper(shutil.which("false"), []).returncode, 0)
         with self.assertRaisesRegex(RuntimeError, "status 1"):
             _wait_spawn_status([str(self.statusdir)], 2, timeout=0)
         for f in self.statusdir.glob("*.done"):
             f.unlink()
-        self.assertNotEqual(self.run_wrapper("/bin/true", [], self.root / "absent").returncode, 0)
+        self.assertNotEqual(self.run_wrapper(shutil.which("true"), [], self.root / "absent").returncode, 0)
         with self.assertRaises(RuntimeError):
             _wait_spawn_status([str(self.statusdir)], 1, timeout=0)
 
