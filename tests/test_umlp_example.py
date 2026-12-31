@@ -1,4 +1,4 @@
-"""Check the example observer and reference-output failure handling.
+"""Check native tutorial settings, the DOI observer and standalone output handling.
 
 Output tests use ASE with mocked optimizers; no GPU packages or weights are needed.
 """
@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import toml
 from pymatgen.core import Structure
 
 
@@ -25,6 +26,45 @@ def load_module(name, filename):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+class TestUmlpInputs(unittest.TestCase):
+    def test_native_workflow(self):
+        from abics.applications.latgas_abinitio_interface.al_driver import DriverParams, sampling_nprocs
+        from abics.applications.latgas_abinitio_interface.params import ALParams, reference_batch_size
+        from abics.applications.latgas_abinitio_interface.pretrained import pretrained_models
+
+        config = toml.load(EXAMPLE / 'input.toml')
+        driver = DriverParams.from_dict(config['al'])
+        self.assertEqual(driver.max_iterations, 2)
+        self.assertTrue(driver.generate_train_input)
+        self.assertFalse(driver.evaluate_final_model)
+        self.assertEqual(sampling_nprocs(config), (8, 8))
+        ref = config['mlref']
+        self.assertEqual(ref['exec_mode'], 'integrated')
+        self.assertEqual(ref['nreplicas'] * ref['ndata'], 40)
+        self.assertIsNone(reference_batch_size(ref))
+        self.assertEqual(pretrained_models(config, include_reference=True),
+                         [('sevennet', '7net-omni')])
+        solver = ALParams.from_dict(ref['solver'])
+        self.assertEqual(solver.modal, 'mpa')
+        self.assertNotIn('accelerator', ref['solver'])
+        self.assertTrue(solver.relax)
+        self.assertTrue(solver.relax_cell)
+        self.assertEqual(config['sampling']['solver']['perturb'], 0.0)
+        self.assertEqual(solver.perturb, 0.01)
+        self.assertEqual([(s.optimizer, s.fmax, s.max_steps) for s in solver.relaxation_stages],
+                         [('FIRE', 0.2, 200), ('BFGS', 0.04, 1000)])
+        self.assertEqual(config['train']['type'], 'aenet')
+        self.assertEqual(config['sampling']['solver']['type'], 'aenet')
+        self.assertEqual(config['observer']['solver'][0]['function'], 'calc_DOI.calc_DOI')
+
+    def test_standalone_uses_same_spinel(self):
+        config = toml.load(EXAMPLE / 'input.toml')
+        standalone = toml.load(EXAMPLE / 'standalone/input.toml')
+        self.assertEqual(standalone['mlref']['solver']['type'], 'user')
+        for section in ('config', 'sampling', 'train', 'observer'):
+            self.assertEqual(config[section], standalone[section])
 
 
 class TestUmlpObserver(unittest.TestCase):
@@ -54,7 +94,7 @@ HAS_ASE = sys.version_info >= (3, 10) and importlib.util.find_spec('ase') is not
 class TestUmlpReferenceOutputs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.runner = load_module('umlp_torchsim_runner', 'run_umlp_torchsim.py')
+        cls.runner = load_module('umlp_torchsim_runner', 'standalone/run_umlp_torchsim.py')
 
     def setUp(self):
         import ase.io
@@ -144,7 +184,7 @@ class TestUmlpReferenceOutputs(unittest.TestCase):
 class TestAseReferenceOutputs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.runner = load_module('umlp_ase_runner', 'run_umlp_ase.py')
+        cls.runner = load_module('umlp_ase_runner', 'standalone/run_umlp_ase.py')
 
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

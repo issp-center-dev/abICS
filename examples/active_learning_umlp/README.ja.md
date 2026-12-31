@@ -3,9 +3,11 @@
 [English](README.md)
 
 MgAl<sub>2</sub>O<sub>4</sub>スピネルのMgとAlの並び方は、温度によってどう変わるでしょうか。
-このチュートリアルでは、用意された入力ファイルから計算を始め、その変化を表す曲線を求めます。
+正常スピネルでMgが占める8サイトのうち、Alが占める割合を**反転度（DOI）**と呼びます。
+例えば、8サイトのうち2つをAlが占めると、反転度は2/8 = 0.25です。
+ここでは600～2,000 Kで反転度を求め、訓練データを増やしたときに曲線がどう変わるかを調べます。
 
-使うモデルは2つです。学習済みの汎用機械学習ポテンシャル **Orb** で、原子位置とセルを
+使うモデルは2つです。学習済みの汎用機械学習ポテンシャル **SevenNet-Omni** で、原子位置とセルを
 動かして安定な構造に近づけ（構造緩和）、エネルギーを計算します。そのデータから
 **ænet** で、固定した格子上の原子配置を入力として、**構造緩和後のエネルギー**を
 すばやく予測する **on-latticeモデル**を訓練します。abICSはこのモデルを使い、
@@ -13,15 +15,14 @@ MgAl<sub>2</sub>O<sub>4</sub>スピネルのMgとAlの並び方は、温度に�
 サンプリングします。ここでのMonte Carlo計算では、格子上のMgとAlを入れ替える
 試行を繰り返し、温度によってどのような配置が現れるかを調べます。
 
-ここでは検証済みの **Linux・NVIDIA GPU 1枚・TorchSim** の手順に沿って進めます。
-TorchSimは複数の構造をまとめてGPUで緩和するためのソフトウェアです。
-CPUは8プロセス分、Pythonは3.12を使います。ASE（Atomic Simulation Environment）を
-使って構造を1つずつ緩和する方法、CPUだけで実行する方法、別のポテンシャルを使う方法は
+ここでは **Linux・NVIDIA GPU 1枚・CPU 8プロセス分・Python 3.12** を使い、
+ASE（Atomic Simulation Environment）で構造を1つずつ緩和します。
+CPUでの実行、別のポテンシャルの利用、TorchSimで複数の構造をまとめて計算する方法は
 [詳細ガイド](docs/reference.ja.md)にまとめています。
 
 ## 1. 計算機を準備する
 
-Git、MPI（abICSを8プロセスで動かすため）、CMake、Fortranコンパイラ、BLAS/LAPACK
+Git、MPI（8プロセスでサンプリングするため）、CMake、Fortranコンパイラ、BLAS/LAPACK
 （ænetをビルドするため）が必要です。Ubuntuでは次でインストールできます。
 
 ```sh
@@ -45,23 +46,21 @@ GPUとドライバーに対応したCUDA版を確認し、必要に応じて`--i
 同梱のrequirementsに合わせて`torch==2.8.0`は維持します。PyTorchの版を変更する場合は、
 他のパッケージとの互換性も確認する必要があります。
 
-以下ではabICSを取得してインストールし、exampleを`~/abics-work/spinel`にコピーします。
-コピー先には、まだ存在しないディレクトリを指定してください。場所は変更してもかまいません。
-このexampleを含むabICSのローカル
-リポジトリがすでにある場合は、`git clone`を省略し、`cd abICS`をその場所に読み替えてください。
+このガイドを含むabICSのローカルリポジトリの最上位ディレクトリで作業を始めます。
+手元にない場合は[abICSのリポジトリ](https://github.com/issp-center-dev/abICS)から
+このガイドと同じ版を取得してください。コピー先には、まだ存在しないディレクトリを指定します。
+ここでは`~/abics-work/spinel`を使います。
 
 ```sh
-git clone --branch develop https://github.com/issp-center-dev/abICS.git
-cd abICS
 abics_src="$PWD"
-conda create -n abics_torchsim python=3.12
-conda activate abics_torchsim
+conda create -n abics_spinel python=3.12
+conda activate abics_spinel
 python -m pip install "$abics_src"
 mkdir -p ~/abics-work
 cp -r "$abics_src/examples/active_learning_umlp" ~/abics-work/spinel
 cd ~/abics-work/spinel
 python -m pip install 'torch==2.8.0' --index-url https://download.pytorch.org/whl/cu126
-python -m pip install -r requirements-torchsim.txt
+python -m pip install -r requirements-sevennet.txt
 ```
 
 以降もこの環境を有効にし、コピー先の作業ディレクトリ（`~/abics-work/spinel`）から
@@ -69,16 +68,7 @@ python -m pip install -r requirements-torchsim.txt
 `python -m pip install "$abics_src"`でそこからabICSをインストールします。
 入力ファイルの編集と計算結果の保存は、コピー先で行います。
 requirementsファイルには、このチュートリアルに追加で必要なパッケージの版を指定しています。
-版を固定している理由は[詳細ガイド](docs/reference.ja.md#追加パッケージ)で説明しています。
-
-PythonからGPUが見えるか確認します。
-
-```sh
-python -c 'import torch; print(torch.cuda.is_available())'
-```
-
-`True`と表示されれば準備できています。クラスタではGPUを確保したジョブ内で確認します。
-`False`の場合は、GPUを利用できる状態にしてから先へ進んでください。
+複数の構造をまとめて計算する場合は[詳細ガイド](docs/reference.ja.md#追加パッケージ)を参照してください。
 
 ## 3. ænetをビルドする
 
@@ -94,8 +84,7 @@ cmake -S ../aenet -B ../aenet/build -DBUILD_AENET=ON -DUSE_MPI=OFF -DCMAKE_Fortr
 cmake --build ../aenet/build --target main --parallel 8
 ```
 
-検証記録に記載したænet 2.0.5のコミットを指定しています。
-[検証範囲](docs/validation.ja.md#本家への組み込み確認)も参照してください。
+検証に使ったænet 2.0.5のコミットを指定しています。
 
 すでにænetをインストールしている場合は、その実行ファイルを使うこともできます。
 次のコマンドで、ビルドしたプログラムがある`build/bin`のフルパスを表示します。
@@ -107,7 +96,7 @@ realpath ../aenet/build/bin
 表示されたパスを、次の設定で使います。別のコンパイラを使う場合やビルドでエラーが
 出た場合は、[ænetのインストール手順](https://github.com/atomisticnet/aenet#installation)を参照してください。
 
-## 4. ænetのパスを設定し、入力ファイルを生成する
+## 4. ænetのパスを設定し、SevenNet-Omniをダウンロードする
 
 テキストエディタで`input.toml`を開き、下に示す3つの実行ファイルのパスを変更します。
 `/your/path/aenet/build/bin`の部分は、先ほど表示したフルパスに置き換えてください。
@@ -121,157 +110,109 @@ generate = '/your/path/aenet/build/bin/generate.x_serial'
 train = '/your/path/aenet/build/bin/train.x_serial'
 ```
 
-**すでにあるセクションの中の値**を変更し、他の設定は残してください。
-温度、組成、並列に動かすシミュレーションの数（**レプリカ数**）は、用意された設定のままで
-実行できます。サンプリング中は、各レプリカが1つの温度を担当します。
-このGPUを使う手順では、Pythonスクリプトを編集する必要はありません。
-
-`input.toml`からænetの入力ファイルを生成します。
+**既存のセクション内の値**を変更し、他の設定はそのままにします。
+ログインノードなど、インターネットに接続できる環境で次のコマンドを1回実行します。
 
 ```sh
-abics_gen_aenet_input input.toml
+abics_download_model input.toml
 ```
 
-`aenet_train_input/`が作られ、AlとMgの記述子・訓練・予測の設定が保存されます。
-用意された入力の`train.ignore_species`により、酸素はon-latticeモデルから除外されます。
-Orbによる参照構造の緩和では酸素も含めて計算します。
-このコマンドは最初の学習サイクルの前に1回だけ実行し、生成されたディレクトリは
-以降のサイクルでも使います。既存のファイルがある場合は上書きせずに停止するため、
-後から設定を調整した場合もその内容を保持できます。
+`[mlref.solver]`のモデル名に従ってSevenNet-Omniの重みを取得し、保存先のパスを表示します。
+計算ノードからもこのファイルを読めるようにしてください。キャッシュを共有していない場合は
+[手元の重みを使う方法](docs/reference.ja.md#手元の重みを使う)を参照してください。
+計算中はインターネット接続が不要です。SevenNet-Omniの複数の予測モードのうち、
+今回の計算では一貫して`modal = "mpa"`を使います。
 
-## 5. 最初の学習サイクルを実行する
+## 5. 学習を2サイクル実行する
 
-ここでいう「学習サイクル」は、構造の用意、Orbによる構造緩和とエネルギー計算、
-on-latticeモデルの訓練、そのモデルを使ったサンプリング、という一連の流れです。
-Orbで求めたエネルギーを、学習の正解となる**参照エネルギー**として使います。
-このサイクルを繰り返して訓練データを追加する方法を**能動学習（active learning）**と呼びます。
+GPUを確保した環境で、同じconda環境を有効にし、作業ディレクトリに移動します。
+次のコマンドで`True`と表示されることを確認します。
 
-以下は上から順に、各コマンドが正常に終了するのを待って実行してください。
-`mpirun -n 8`は、協調して動く8プロセスでabICSを実行する指定です。
-構造緩和と訓練のコマンドは、記載どおり1回ずつ起動します。
-末尾の`>> ファイル名 2>&1`は、メッセージとエラーをログファイルに保存する指定なので、
-端末には何も表示されない場合があります。同じコマンドを再実行すると、ログに追記されます。
+```sh
+python -c 'import torch; print(torch.cuda.is_available())'
+```
 
-実行前に、同じ端末またはジョブスクリプトで次を設定します。
+`abics_al`は**1プロセスだけ**起動してください。サンプリングに必要なMPIプロセスは
+`abics_al`が起動します。
 
 ```sh
 export OMP_NUM_THREADS=1
-export TORCHDYNAMO_DISABLE=1
+abics_al input.toml
 ```
 
-### 40個の構造を用意する
+SevenNetがテンソル積の高速化機能を使っていないという警告を出しても、この設定では正常です。
+セルの緩和中にSciPyが`logm result may be inaccurate`と表示する場合があります。
+検証時の推定誤差は10⁻¹³程度で、すべての緩和が収束しました。
+
+`[al]`の`max_iterations = 2`という指定に従い、次の3段階を2回繰り返します。
+
+| 段階 | 1サイクル目 | 2サイクル目 |
+| --- | --- | --- |
+| 参照計算 | MgとAlをランダムに配置した40構造をSevenNet-Omniで緩和します（`AL0/`）。 | 1回目のサンプリングから選んだ40構造をSevenNet-Omniで緩和します（`AL1/`）。 |
+| 訓練 | 最初の40構造の緩和後のエネルギーを使ってænetを訓練します。 | 2回分のデータを合わせて訓練します。 |
+| サンプリング | 最初のモデルで反転度を求めます（`MC0/DOI.dat`）。 | 更新したモデルで再び反転度を求めます（`MC1/DOI.dat`）。 |
+
+このようにサンプリング結果を使って次に追加する訓練データを選ぶ方法を
+**能動学習（active learning）**と呼びます。各サイクルでは、8つのシミュレーション
+（**レプリカ**）を並列に実行し、互いに温度を交換します。
+参照計算は1レプリカあたり5構造、合計40構造です。
+
+**なぜ緩和前に原子を少し動かすのでしょうか。** MgとAlの配置が同じでも、
+結晶の対称性が下がるように構造が歪むと、エネルギーが下がることがあります。
+ところが、対称性の高い位置から緩和を始めると、その歪みを生じさせる方向の力が
+ゼロになり、歪みを見逃す場合があります。そこで、参照計算では`[mlref.solver]`の
+`perturb = 0.01`で各原子をランダムな方向に0.01 Åずつ動かしてから緩和します。
+Monte Carlo計算では、元の格子上のMgとAlの配置からænetで緩和後のエネルギーを
+予測するため、`[sampling.solver]`では`perturb = 0.0`にします。
+
+最初の訓練時に、`abics_gen_aenet_input`の機能で`aenet_train_input/`が自動生成されます。
+SevenNet-Omniの緩和には酸素も含めます。酸素サイトの占有は変わらないので、
+on-latticeモデルにはMgとAlの占有状態だけを入力します。
+
+端末には実行中の段階が表示されます。最初のサンプリング中は別の端末で作業ディレクトリに移動し、
+`tail MC0/0/obs.dat`で進み具合を確認できます。2サイクルとも終了するまでお待ちください。
+各段階を個別に実行する方法やTorchSimでまとめて計算する方法は[詳細ガイド](docs/reference.ja.md)にあります。
+
+## 6. 2つの予測を比べる
 
 ```sh
-mpirun -n 8 abics_mlref input.toml >> mlref.out 2>&1
-```
-
-8レプリカそれぞれに5構造、合計40構造を用意します。
-最初の参照計算を保存する`AL0/`が作られ、計算ディレクトリの一覧が`rundirs.txt`に
-保存されます。番号は0から始まるため、次のサイクルでは`AL1/`を使います。
-次のGPU計算スクリプトは、`rundirs.txt`を自動で読み込みます。
-
-### GPUで構造を緩和し、エネルギーを求める
-
-```sh
-python run_umlp_torchsim.py --batch-size 8 --summary torchsim-AL0.json >> torchsim.out 2>&1
-```
-
-このコマンドは **Python 1プロセス**で実行します。GPU上で8構造ずつまとめて処理します。
-学習済みOrbモデルのパラメータは初回にダウンロードされる場合があり、
-その際はインターネット接続が必要です。正常に終了すると、各計算ディレクトリに
-緩和後の`structure.vasp`と`energy.dat`が保存されます。
-別の端末で`tail -f torchsim.out`を実行すると進行状況を確認できます。
-
-失敗した場合は、先へ進む前に`torchsim.out`を確認してください。
-エネルギーを訓練に使うには、構造緩和で力が許容値より小さくなる必要があります。
-1構造でもこの収束条件を満たさなければ、スクリプトはエラー終了します。
-
-### エネルギーを回収する
-
-```sh
-mpirun -n 8 abics_mlref input.toml >> mlref.out 2>&1
-```
-
-最初と同じコマンドですが、今度は参照計算が終わっているため、abICSが結果を読み込み、
-訓練データを用意します。
-
-### On-latticeモデルを訓練する
-
-```sh
-abics_train input.toml >> train.out 2>&1
-```
-
-訓練済みモデルが`baseinput/`に用意されます。訓練の進行状況は`train.out`と
-`train0/stdout`に記録されます。
-
-### 温度依存性を計算する
-
-```sh
-mpirun -n 8 abics_sampling input.toml >> sampling.out 2>&1
-```
-
-600〜2,000 Kの8温度でMonte Carlo計算を行います。
-最初のサイクルのMonte Carlo結果は`MC0/`に保存されます。
-`MC0/DOI.dat`には、MgとAlの混ざり方を表す反転度（DOI）が記録されます。
-反転度の読み方は第7節で説明します。
-
-## 6. 2回目のサイクルでモデルを改善する
-
-最初のモデルはランダムなMgとAlの配置で学習しました。次は、最初のMonte Carlo計算で
-現れた配置を選び、サンプリング中に訪れる配置のデータを追加します。
-同じディレクトリで、第5節の5つの手順を繰り返してください。
-
-```sh
-mpirun -n 8 abics_mlref input.toml >> mlref.out 2>&1
-python run_umlp_torchsim.py --batch-size 8 --summary torchsim-AL1.json >> torchsim.out 2>&1
-mpirun -n 8 abics_mlref input.toml >> mlref.out 2>&1
-abics_train input.toml >> train.out 2>&1
-mpirun -n 8 abics_sampling input.toml >> sampling.out 2>&1
-```
-
-追加の参照計算は`AL1/`、新しいMonte Carloの結果は`MC1/`に保存されます。
-各コマンドが正常に終わってから、次のコマンドを実行してください。
-
-## 7. 結果を読む
-
-```sh
+cat MC0/DOI.dat
 cat MC1/DOI.dat
+cat AL1/convergence.dat
 ```
 
-先頭の3列は次の内容です。
+`DOI.dat`の先頭3列は、温度（K）、反転度の平均、平均の推定誤差です。
+同じ温度の行を見比べてください。訓練データを増やしたときに最も反転度が変化したのは
+どの温度でしょうか。初期配置、訓練、サンプリングに乱数を使うので、値は実行ごとに変わります。
 
-| 列 | 内容 |
-| --- | --- |
-| 1 | 温度（K） |
-| 2 | 反転度（DOI）の平均 |
-| 3 | 平均の推定誤差 |
+![訓練用の構造を40件追加する前後の反転度の曲線](docs/doi-two-cycles.png)
 
-反転度は、正常スピネルでMgが占める8サイトに、どれだけAlが入っているかを表します。
-0は反転なし、1は完全な反転です。`MC0/DOI.dat`と`MC1/DOI.dat`の1列目・2列目を
-比較し、訓練データを追加したことで曲線がどう変わったかを見てみましょう。
+この例では800 Kで変化が最も大きく、0.241から0.053に下がりました。
+誤差棒は各ファイルの3列目の値です。
 
-**2サイクルは手順を学ぶための例で、収束を確認したことにはなりません。**
-信頼できる曲線を得るには、学習サイクルを追加してもDOIの曲線がほとんど変わらないことを
-確認します。また、乱数の種を変えて長いMonte Carlo計算を行い、結果が統計誤差の範囲で
-一致することも確認します。別途実施した7サイクルの計算について、これらの確認方法と
-収束を判断した数値基準を示しています。詳しくは[収束確認の例](docs/validation.ja.md#doiの収束確認)を参照してください。
+`AL1/convergence.dat`では、**最初のモデル**が追加の40構造のSevenNet-Omniエネルギーを
+再訓練前にどれだけ正確に予測できたかを確認できます。`all`行の二乗平均平方根誤差（RMSE）を
+見てください。個々の値は例えば`AL1/0/energy_corr.dat`に、レプリカ0でのænetの予測値、
+SevenNet-Omniの参照値（いずれもセルあたりのeV）、サンプル番号の順で記録されます。
+`AL0`では訓練済みのモデルがまだないため、予測値は`NaN`です。
 
-## うまくいかないとき
+2回目のモデルの誤差も調べる場合は、[追加の参照計算](docs/reference.ja.md#2回目のモデルを評価する)を参照してください。
+
+**2サイクルは手順を学ぶための例です。** 収束を調べるには、サイクルを増やして
+反転度の曲線が安定するかを確認し、さらに乱数の種を変えて長いサンプリングを繰り返します。
+[検証結果](docs/validation.ja.md)と[別途Orbで実行した7サイクルの計算例](docs/validation.ja.md#doiの収束確認)も参照してください。
+
+## 計算を再開・延長する
+
+中断した場合は作業ディレクトリをそのまま残し、実行中のプロセスがすべて終了したことを
+確認してから`abics_al input.toml`を再実行してください。`ALloop.progress`を読み、
+完了済みの段階をスキップします。3サイクル目を追加するには`max_iterations`を`3`にして
+同じコマンドを実行します。独立に計算を始める場合は、第2節の手順で新しいコピーを用意します。
 
 | 症状 | 確認すること |
 | --- | --- |
-| GPU確認で`False`になる | 環境を有効にし、GPUを確保したジョブ内で確認する。 |
-| MPIのスロット不足と言われる | `input.toml`と対応する8 MPIタスクを確保する。 |
-| ænetのプログラムが見つからない | `input.toml`の3つのフルパスを確認する。 |
-| 緩和が失敗する | `torchsim.out`と該当ディレクトリの`torchsim_relaxation.json`を確認する。 |
-| 参照計算の出力がすでにあると言われる | 結果を保存し、別の計算は入力ファイルの新しいコピーで始める。 |
-
-`AL*`、`MC*`、進行管理ファイルはまとめて残してください。abICSはこれらを使って
-計算の段階を判断します。学習を続けるときは、第5節を最初からやり直すのではなく、
-第6節に従ってください。独立した別の計算を始めるときは、ローカルのabICSリポジトリ内の
-`examples/active_learning_umlp`を新しい作業ディレクトリにコピーし、
-その`input.toml`にænetのパスを設定します。
-以前の計算ディレクトリはそのまま残してください。
-
-オフラインでのモデル読み込み、別のポテンシャル、最適化の設定、詳しい検証結果は
-[詳細ガイド](docs/reference.ja.md)にまとめています。
+| GPUの確認結果が`False` | conda環境を有効にし、GPUを確保したジョブ内で確認します。 |
+| SevenNet-Omniの重みが見つからない | `abics_download_model input.toml`が表示したパスを計算ノードから読めるか確認します。 |
+| GPUメモリ不足 | 他のジョブのGPU使用状況を確認します。CPUを使う場合は新しいコピーの`[mlref.solver]`で`device = "cpu"`に変更します。 |
+| 緩和や訓練に失敗 | 最新の`al_driver/abics_al_*.log`と該当する`al_driver/train_*.log`を読み、ænetの3つのパスを確認します。 |
+| MPIのスロット不足 | 8タスクを確保し、[Slurmの設定](docs/reference.ja.md#slurm)を確認します。 |

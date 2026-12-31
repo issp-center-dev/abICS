@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Relax abICS reference structures in GPU batches with TorchSim and Orb.
 
-Pinned dependencies and the complete workflow are documented in README.md.
-Run once per reference batch, in place of parallel_run.sh.
+See README.md for the staged workflow. Run once per list of reference directories.
 """
 from __future__ import annotations
 

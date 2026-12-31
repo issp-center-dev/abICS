@@ -7,117 +7,188 @@ Run these commands from the working copy prepared in Section 2 of the
 
 ## Optional packages
 
-This example needs Python 3.12 or newer because of TorchSim and Orb. It does
-not change the Python requirement or dependencies of abICS itself. Install
-abICS from your local repository as shown in the beginner tutorial, then install this
-example's optional requirements in a separate environment.
-
-The requirements pin TorchSim 0.6.0, Orb 0.7.0, and their GPU-operation libraries.
-TorchSim 0.6.1/0.6.2 require `nvalchemi-toolkit-ops>=0.4`, which conflicts with
-Orb 0.7.0's `<0.4` requirement. The PyPI Warp 1.11.1 wheel supports CUDA 12;
-newer Warp releases may require a newer GPU driver. See the
-[versioned Warp installation guide](https://nvidia.github.io/warp/v1.11/user_guide/installation.html).
-Install CUDA-enabled PyTorch before the requirements file, as in the README.
+The beginner guide uses Python 3.12 with the versions in
+`requirements-sevennet.txt`. Install the CUDA build of PyTorch first.
+ASE and SevenNet are sufficient for the reference step. The separate
+`requirements-torchsim.txt` includes Orb for the [external scripts](../standalone/README.md).
+For SevenNet batching alone, use the [optional setup](#optional-gpu-acceleration) below.
 
 ## Slurm
 
-Save the commands you want to run in a shell script, for example `run.sh`, and
-activate the Python and MPI environment in that script. Request eight MPI tasks
-and one GPU:
+Download the model before submitting the job. Put the environment activation,
+the export and the `abics_al input.toml` command from Section 5 in
+`run.sh`. Submit from the working directory. For example, request eight CPU
+tasks and one GPU on one node.
 
 ```sh
 sbatch --nodes=1 --ntasks=8 --cpus-per-task=1 --gres=gpu:1 \
     --time=04:00:00 --wrap='bash run.sh'
 ```
 
-Use the GPU assigned by the scheduler. On a workstation with several GPUs,
-select an available one before running the Python relaxation, for example
-`export CUDA_VISIBLE_DEVICES=0`. MPS and compute-mode changes are unnecessary.
-Only the abICS commands use `mpirun`; `run_umlp_torchsim.py` is one GPU process.
+Use the GPU assigned by Slurm. Start `abics_al` directly. If your cluster
+uses `srun` for MPI jobs, add the following line **inside the existing
+`[al]` section**. The driver substitutes the number of ranks and input path.
 
-## Offline model loading
-
-Orb may make an HTTP HEAD request to check its cache even if the weights were
-already downloaded. To run without external HTTP requests, point to the local
-checkpoint explicitly:
-
-```sh
-export ORB_WEIGHTS_PATH=/absolute/path/to/orb-v3-conservative-20-omat-20250404.ckpt
+```toml
+sampling_command = "srun -n {nprocs} abics_sampling {input}"
 ```
 
-Use the checkpoint for `orb_v3_conservative_20_omat`. Record its checksum with
-your results. Model loading with this option was verified with HTTP disabled.
+## Local checkpoint
 
-## Optimization and output files
+`abics_download_model input.toml` prints the cached checkpoint path. Copy
+that file to shared storage if necessary. To use the copy, replace the
+`pretrained` line in `[mlref.solver]` with the following two lines, using the
+actual path. Keep `modal = "mpa"` in the same section.
 
-The TorchSim script processes up to eight structures per batch by default.
-Reduce `--batch-size` if GPU memory is insufficient. It uses the Orb v3
-conservative 20-neighbor OMAT model at `float32-highest` precision with model
-compilation disabled. `TORCHDYNAMO_DISABLE=1` avoids an internal dynamic-shape
-compilation error encountered in the tested environment.
+```toml
+use_pretrained = false
+checkpoint = "/shared/models/checkpoint_sevennet_omni.pth"
+```
 
-Atomic positions and the full cell are relaxed with a Frechet cell filter.
-FIRE runs for at most 200 steps at `fmax=0.2`, followed by BFGS for at most
-1,000 steps at `fmax=0.04`. Both atomic and cell forces enter the final
-convergence check. The FIRE state is converted to a plain simulation state
-before BFGS initialization.
+A job with a missing checkpoint stops before generating the new reference
+set. Keep the same weights and path when you resume.
 
-Each calculation directory contains:
+## Run one stage at a time
 
-| File | Meaning |
+Use a fresh working copy with the ænet paths and model set up as in the
+[beginner tutorial](../README.md). This route lets you inspect or customize
+the default ænet files before training. Run the generator once.
+
+```sh
+export OMP_NUM_THREADS=1
+abics_gen_aenet_input input.toml
+```
+
+Run the next three commands in order, waiting for each to succeed. Repeat
+these three commands for the second cycle.
+
+```sh
+abics_mlref input.toml
+abics_train input.toml
+mpiexec -n 8 abics_sampling input.toml
+```
+
+With `exec_mode = "integrated"`, one `abics_mlref` process prepares the inputs,
+relaxes the structures and collects the energies. Training maps relaxed
+structures back to lattice sites and saves the ænet model in `baseinput/`.
+Sampling uses eight MPI ranks. When using the automatic driver, check
+`al_driver/train_0.log` for mapping failures and `al_driver/sampling_0.log`
+for the first sampling run. The next cycle uses suffix `_1`.
+
+## Relaxing each configuration
+
+The sampled configuration specifies which sites contain Mg and Al. The
+reference energy also depends on how all atoms and the cell relax around
+that arrangement. Starting exactly on a symmetric lattice can leave the
+optimizer at a stationary point even when a distortion lowers the energy.
+A reliable potential should give symmetry-related forces on equivalent
+sites in the starting structure. A lower-energy structure can still have
+less symmetry. The random 0.01 Å displacement helps explore such distortions.
+It does not guarantee the lowest energy. If different distortions compete,
+try several initial displacements for the same occupation pattern and compare
+the relaxed energies and structures before choosing training data.
+
+Two `[[mlref.solver.relaxation_stages]]` tables set the optimizer sequence.
+FIRE runs for up to 200 steps with `fmax = 0.2`. BFGS then has up to 1,000
+steps to reach `fmax = 0.04` eV/Å. The final test includes atomic and cell
+forces. An unconverged structure cannot supply a training energy.
+For CPU execution, change `device` to `"cpu"` in `[mlref.solver]` in a fresh
+copy and skip the CUDA check. Keep the same stage commands.
+
+## Optional GPU acceleration
+
+Start with a fresh working copy. You can batch structures with TorchSim,
+accelerate SevenNet's tensor products, or combine both. The [timings](validation.md#sevennet-performance)
+show why batching alone may give little benefit.
+
+### Batch structures with TorchSim
+
+In the Python 3.12 environment from the beginner guide, run
+
+```sh
+python -m pip install 'torch-sim-atomistic==0.6.0'
+```
+
+Add this table after the last relaxation stage in `input.toml`.
+
+```toml
+[mlref.batch]
+backend = "torchsim"
+size = 8
+```
+
+With the tested PyTorch and TorchSim versions, disable TorchDynamo before
+running `abics_al` or `abics_mlref` in each shell or job script. Otherwise,
+compilation can fail as the number of structures in a batch changes.
+
+```sh
+export TORCHDYNAMO_DISABLE=1
+```
+
+The table groups up to eight structures across replicas on one GPU. If memory
+is tight, reduce `size` and rerun the interrupted command. A size of 1 still
+uses TorchSim. Omit the table for ASE. The MPI sampling command is unchanged.
+
+### Accelerate SevenNet
+
+For FlashTP, follow the [SevenNet installation guide](https://sevennet.readthedocs.io/en/stable/user_guide/accelerator.html)
+and add `accelerator = "flash"` directly below `device = "cuda"` in
+`[mlref.solver]`, before the first relaxation stage.
+
+Alternatively, for cuEquivariance with the tutorial's CUDA 12 build, run
+
+```sh
+python -m pip install 'sevenn[cueq12]==0.13.0'
+```
+
+Then set `accelerator = "cueq"` in the same place. Initial compilation may
+take several minutes. Select only one accelerator. Run `abics_al input.toml`
+as in the main guide and keep the backend and accelerator unchanged on restart.
+
+## Inspect results and restart
+
+| File | What to look for |
 | --- | --- |
-| `structure_norel.vasp` | Structure supplied to the relaxer |
-| `structure.vasp` | Relaxed structure, after successful convergence |
-| `energy.dat` | Relaxed total energy in eV, after successful convergence |
-| `torchsim_relaxation.json` | Energy, force maxima, and convergence status |
-| `structure_unconverged.vasp` | Last structure if the relaxation did not converge |
+| `AL0/mlip.json` | Checkpoint identity, model settings and input checksums |
+| `AL0/batch.json` | TorchSim only. Actual maximum batch size, model calls, splits and retries |
+| `AL0/0/input0/initial.vasp` | Arrangement before perturbation |
+| `AL0/0/input0/baseinput0/input.json` | Exact starting structure, including perturbation |
+| `AL0/0/input0/baseinput0/stdout` | Optimizer steps and maximum forces |
+| `AL0/0/input0/baseinput0/result.json` | Relaxed structure and total energy in eV |
+| `AL1/parity.png` | Predictions versus references for the first model, if Matplotlib is available |
+| `al_summary.dat` | Errors across reference steps with a preceding model |
 
-The overall summary records batch sizes, timings, and peak PyTorch-allocated
-GPU memory. Reaching the optimizer's step limit does not count as convergence:
-failed structures receive no `energy.dat`, and the command exits nonzero.
-Existing reference outputs are rejected. Keep failed calculations for diagnosis
-and use fresh input directories when retrying with different settings.
+After an interruption, rerun the same command with the same input and
+working directory. The native solver reuses verified, completed results.
+The driver moves an interrupted sampling run aside and repeats it.
+Start a new working copy to change the model, backend or relaxation settings.
 
-abICS maps the collected relaxed structures onto the reference lattice for
-training. Check `train.out` for failed mappings. Oxygen participates in the
-reference relaxations, but is omitted from the on-lattice descriptors because
-this model uses the Mg/Al occupations as its input.
+## Evaluate the second model
 
-## ASE alternative and CPU execution
-
-`run_umlp_ase.py` uses ASE instead of TorchSim and relaxes one structure per
-process. It uses the same Orb 0.7.0 interface, precision, and Frechet filter.
-The default device is CPU; add `--device cuda` to use the assigned NVIDIA GPU.
-Use a fresh input copy, run the first `abics_mlref` command, and replace the
-TorchSim relaxation command with:
+After two complete cycles, the last reference set (`AL1`) evaluates the
+model used in `MC0`. To check the model used in `MC1`, run the following
+optional command with `max_iterations = 2`.
 
 ```sh
-while IFS= read -r directory; do
-    python run_umlp_ase.py "$directory" || exit 1
-done < rundirs.txt
+abics_al input.toml --evaluate-final-model
 ```
 
-Keep the collection, training, and sampling commands unchanged. The ASE script
-also checks convergence before writing `energy.dat`. No GNU Parallel is needed
-for sequential execution. Relaxation trajectories can differ between ASE and
-TorchSim even with matching force tolerances.
+This adds 40 reference calculations in `AL2` and updates `al_summary.dat`.
+It leaves training and sampling for a future cycle. The two error estimates
+use different sets of sampled structures. For a convergence check, track DOI
+across more cycles and test longer independent sampling runs using the same
+trained model. The error column in `DOI.dat` can underestimate uncertainty
+when successive samples are correlated. See the [seven-cycle study](validation.md#doi-convergence).
 
-## Other potentials
+## Other potentials and custom scripts
 
-The reference solver is `user`: abICS prepares `structure.vasp` and later reads
-`energy.dat` plus the relaxed `structure.vasp`. An ASE-compatible calculator
-can replace Orb in `run_umlp_ase.py`; a TorchSim-compatible model can replace
-it in the batched script. Install the selected potential's dependencies and
-check units, stress support, species coverage, and convergence before use.
+In a fresh copy, select a supported `type` in `[mlref.solver]`, install that
+solver and change `pretrained` to match. Remove `modal` when switching away
+from SevenNet. Run `abics_download_model input.toml` for the new model.
+MACE and Orb support both ASE and TorchSim. For CHGNet use ASE. Check
+species coverage and stress support before relaxing the cell.
+For Orb, see the [comparison of neighbor limits](validation.md#orb-benchmark).
 
-## Checking DOI convergence
-
-Two cycles are an introduction to the workflow. Continue adding reference data
-until model updates no longer change the DOI curve within your chosen tolerance.
-Then hold the model fixed and test longer Monte Carlo runs with independent
-random seeds. The supplied `DOI.dat` error column does not account for all time
-correlations; use a blocking analysis of the temperature-resolved time series
-for a convergence study. See the [validation example](validation.md#doi-convergence).
-
-The [original standalone tutorial](https://github.com/skasamatsu/abics_umlp)
-provided the starting spinel inputs and on-lattice workflow for this example.
+For a custom calculator, see the [standalone example](../standalone/README.md).
+The spinel input and on-lattice training procedure originated in
+[the standalone abICS tutorial](https://github.com/skasamatsu/abics_umlp).

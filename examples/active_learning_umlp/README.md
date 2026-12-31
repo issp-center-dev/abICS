@@ -3,10 +3,12 @@
 [日本語](README.ja.md)
 
 How does the arrangement of Mg and Al atoms in MgAl<sub>2</sub>O<sub>4</sub>
-spinel change with temperature? In this tutorial, you will calculate a curve
-showing that change, starting from the supplied input files.
+spinel change with temperature? You will calculate the **degree of inversion
+(DOI)**, the fraction of the eight Mg sites in normal spinel occupied by Al.
+For example, two Al atoms on those sites give a DOI of 2/8 = 0.25.
+You will compare two predictions of this curve from 600 to 2,000 K.
 
-You will use two models. **Orb**, a pretrained universal machine-learning
+You will use two models. **SevenNet-Omni**, a pretrained universal machine-learning
 potential, lets atoms and the cell move toward a low-energy structure
 ("relaxation") and calculates its energy. Using these data, **ænet** learns an
 **on-lattice model** that predicts the **relaxed energy** from the atomic
@@ -16,16 +18,15 @@ relaxation at every trial move. Here, Monte Carlo sampling means repeatedly
 trying swaps of Mg and Al on lattice sites to find how their arrangements
 vary with temperature.
 
-This guide follows one tested route: **Linux, one NVIDIA GPU, and TorchSim**,
-which relaxes several structures together on the GPU. You need eight CPU slots
-and Python 3.12. For an alternative that relaxes one structure at a time using
-ASE (Atomic Simulation Environment), instructions for CPU execution, or other
-potentials, see the [detailed reference](docs/reference.md).
+This guide uses **Linux, one NVIDIA GPU, eight CPU slots and Python 3.12**.
+ASE (Atomic Simulation Environment) relaxes one structure at a time.
+The [detailed reference](docs/reference.md) covers CPU execution, other
+potentials and optional GPU acceleration with TorchSim.
 
 ## 1. Prepare your computer
 
-You need Git, MPI (to run eight abICS processes), CMake, a Fortran compiler,
-and BLAS/LAPACK libraries (to build ænet). On Ubuntu, install them with:
+You need Git, MPI (to run eight sampling processes), CMake, a Fortran compiler,
+and BLAS/LAPACK libraries (to build ænet). On Ubuntu, run the following command.
 
 ```sh
 sudo apt install git cmake build-essential gfortran libblas-dev liblapack-dev openmpi-bin libopenmpi-dev
@@ -33,7 +34,7 @@ sudo apt install git cmake build-essential gfortran libblas-dev liblapack-dev op
 
 On a shared cluster, these tools may already be provided. Load the site's MPI
 and compiler environment instead. Run the calculations inside an allocation
-with **eight CPU tasks and one GPU**; the [cluster notes](docs/reference.md#slurm)
+with **eight CPU tasks and one GPU**. The [cluster notes](docs/reference.md#slurm)
 give a Slurm example.
 
 The commands below use conda. If you do not have it, install
@@ -46,53 +47,40 @@ used for this tutorial's validation. Check the **v2.8.0** section of the
 [official PyTorch installation instructions](https://pytorch.org/get-started/previous-versions/)
 and [NVIDIA's CUDA compatibility guide](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html)
 to choose a build compatible with your GPU and driver, and adjust `--index-url`
-if needed. Keep `torch==2.8.0` to match the supplied requirements; changing the
+if needed. Keep `torch==2.8.0` to match the supplied requirements. Changing the
 PyTorch version also requires checking compatibility with the other packages.
 
-The commands below download abICS, install it, and copy the example to
-`~/abics-work/spinel`. Use a destination directory that does not already exist.
-You can choose another working directory. If you already
-have a local abICS repository containing this example, skip `git clone` and
-replace `cd abICS` with the path to that repository.
+Start in the local abICS checkout containing this guide. If you need a copy,
+[download the repository](https://github.com/issp-center-dev/abICS) at the
+same revision as this guide and open a terminal in its top-level directory.
+Use a fresh destination for the working copy, here `~/abics-work/spinel`.
 
 ```sh
-git clone --branch develop https://github.com/issp-center-dev/abICS.git
-cd abICS
 abics_src="$PWD"
-conda create -n abics_torchsim python=3.12
-conda activate abics_torchsim
+conda create -n abics_spinel python=3.12
+conda activate abics_spinel
 python -m pip install "$abics_src"
 mkdir -p ~/abics-work
 cp -r "$abics_src/examples/active_learning_umlp" ~/abics-work/spinel
 cd ~/abics-work/spinel
 python -m pip install 'torch==2.8.0' --index-url https://download.pytorch.org/whl/cu126
-python -m pip install -r requirements-torchsim.txt
+python -m pip install -r requirements-sevennet.txt
 ```
 
 Keep this environment active. Run all remaining commands from the copied
 working directory (`~/abics-work/spinel`). The `abics_src` variable holds the
-full path to your local abICS repository; `python -m pip install "$abics_src"`
+full path to your local abICS repository. The command `python -m pip install "$abics_src"`
 installs abICS from there. Input edits and calculation results go into the
-working copy. The requirements file selects only the
-additional packages for this example; the [reference](docs/reference.md#optional-packages)
-explains the version constraints.
-
-Check that Python can see your GPU:
-
-```sh
-python -c 'import torch; print(torch.cuda.is_available())'
-```
-
-The expected output is `True`. On a cluster, run this check inside the GPU job.
-If it prints `False`, resolve GPU access before continuing.
+working copy. The [package guide](docs/reference.md#optional-packages)
+lists the options for running several structures at once.
 
 ## 3. Build ænet
 
-ænet provides three programs: `generate` prepares data for training, `train`
+Of the three ænet programs, `generate` prepares data for training, `train`
 fits the model, and `predict` evaluates its energies during sampling.
 From the working directory, download ænet into `../aenet`
 (`~/abics-work/aenet` with the paths above)
-and compile these programs with CMake:
+and compile these programs with CMake.
 
 ```sh
 git clone https://github.com/atomisticnet/aenet.git ../aenet
@@ -101,11 +89,10 @@ cmake -S ../aenet -B ../aenet/build -DBUILD_AENET=ON -DUSE_MPI=OFF -DCMAKE_Fortr
 cmake --build ../aenet/build --target main --parallel 8
 ```
 
-The checkout selects the tested ænet 2.0.5 commit recorded in
-[the validation notes](docs/validation.md#upstream-integration-check).
+The checkout selects the tested ænet 2.0.5 commit.
 
 If ænet is already installed, you can use that installation instead.
-Print the full path to the programs built in `build/bin`:
+Print the full path to the programs built in `build/bin`.
 
 ```sh
 realpath ../aenet/build/bin
@@ -114,10 +101,10 @@ realpath ../aenet/build/bin
 Copy the printed path for the next step. For other compilers or build errors,
 see the [ænet installation instructions](https://github.com/atomisticnet/aenet#installation).
 
-## 4. Set the ænet paths and generate its input files
+## 4. Set the ænet paths and download SevenNet-Omni
 
 Open `input.toml` in a text editor. Replace the three existing executable paths
-shown below. Use the full path printed above in place of `/your/path/aenet/build/bin`:
+shown below. Use the full path printed above in place of `/your/path/aenet/build/bin`.
 
 ```toml
 [sampling.solver]
@@ -128,162 +115,116 @@ generate = '/your/path/aenet/build/bin/generate.x_serial'
 train = '/your/path/aenet/build/bin/train.x_serial'
 ```
 
-Change these entries **inside the existing sections** and keep the other
-settings. The supplied temperatures, composition, and number of parallel
-simulations (called **replicas**) are ready to use. During sampling, each
-replica runs at one temperature. No changes to the Python scripts are needed
-for these GPU instructions.
-
-Generate the ænet input files from `input.toml`:
+Edit the values in the existing sections. Leave the other settings as supplied.
+Run this command once with internet access, for example on a login node.
 
 ```sh
-abics_gen_aenet_input input.toml
+abics_download_model input.toml
 ```
 
-This creates `aenet_train_input/` with the descriptor, training, and prediction
-settings for Al and Mg. Oxygen is excluded from the on-lattice model by
-`train.ignore_species` in the supplied input; Orb still includes oxygen during
-reference relaxation. Run this once before the first learning cycle and keep
-the generated directory for subsequent cycles. The command refuses to overwrite
-existing files, so you can safely keep any settings you later customize.
+It reads the model name from `[mlref.solver]` and prints the path to the cached
+SevenNet-Omni weights. The compute job needs access to this file. If the cache is not
+shared, see [using a local checkpoint](docs/reference.md#local-checkpoint).
+The calculation itself can run offline. SevenNet-Omni has several prediction modes.
+Keep `modal = "mpa"` so all reference energies use the same mode.
 
-## 5. Run your first learning cycle
+## 5. Run two learning cycles
 
-A *learning cycle* prepares structures, calculates their relaxed energies with
-Orb (the **reference energies** used as training targets), trains the
-on-lattice model, and samples arrangements with that model. Repeating this
-cycle to add training data is called **active learning**.
+In your GPU allocation, activate the same environment and return to the working
+directory. Check that the following command prints `True`.
 
-Run the commands below in order, waiting for each to finish successfully.
-The `mpirun -n 8` prefix starts eight cooperating processes for abICS.
-The relaxation and training commands are launched once, as shown.
-The `>> filename 2>&1` suffix saves messages and errors to a log file, so
-these commands may show no output in the terminal. It appends to the file
-when the same command is used again.
+```sh
+python -c 'import torch; print(torch.cuda.is_available())'
+```
 
-Before starting, set the following in the same terminal or job script:
+Start **one** driver process. It launches MPI sampling itself.
 
 ```sh
 export OMP_NUM_THREADS=1
-export TORCHDYNAMO_DISABLE=1
+abics_al input.toml
 ```
 
-### Prepare 40 structures
+You can continue if SevenNet reports that no tensor product accelerator is enabled.
+During cell relaxation SciPy may print `logm result may be inaccurate`. In
+our run the estimated errors were around 10⁻¹³ and all relaxations converged.
+
+The driver runs these three stages twice, as requested by
+`max_iterations = 2` in `[al]`.
+
+| Stage | First cycle | Second cycle |
+| --- | --- | --- |
+| Reference | SevenNet-Omni relaxes 40 random Mg/Al arrangements in `AL0/`. | SevenNet-Omni relaxes 40 arrangements selected from the first sampling run in `AL1/`. |
+| Training | ænet learns from the first 40 relaxed energies. | ænet trains on both sets of reference data. |
+| Sampling | abICS uses the first model to calculate `MC0/DOI.dat`. | The updated model gives `MC1/DOI.dat`. |
+
+Using sampled arrangements to decide which reference data to add is called
+**active learning**. In each cycle, eight parallel simulations (**replicas**)
+exchange temperatures during sampling. Each reference step uses five
+configurations per replica, for a total of 40.
+
+**Why move the atoms before relaxation?** For a given Mg/Al arrangement,
+a lower-energy structure can have less symmetry than the starting lattice.
+At perfectly symmetric positions, the forces along such a distortion can
+vanish. Before each reference relaxation, `perturb = 0.01` in
+`[mlref.solver]` moves each atom 0.01 Å in a random direction so the
+optimizer can explore these distortions. During Monte Carlo sampling,
+ænet predicts the relaxed energy from the Mg/Al occupations on the original
+lattice, so we keep `perturb = 0.0` in `[sampling.solver]`.
+
+The first training step automatically creates `aenet_train_input/` with
+`abics_gen_aenet_input`. Oxygen atoms move during relaxation, but their
+sites always contain oxygen, so ænet needs only the Mg and Al occupations.
+
+Follow the stage names in the terminal. During the first sampling run,
+check progress from another terminal in the working directory with
+`tail MC0/0/obs.dat`. Wait for the driver to finish
+both cycles. See the [detailed guide](docs/reference.md) for individual stage
+commands and optional TorchSim batching.
+
+## 6. Compare the two predictions
 
 ```sh
-mpirun -n 8 abics_mlref input.toml >> mlref.out 2>&1
-```
-
-This prepares five structures for each of eight replicas, giving 40 in total.
-It creates `AL0/` for the first set of reference calculations and writes their
-directory paths to `rundirs.txt`. Numbering starts at 0: the next cycle uses
-`AL1/`. The GPU script in the next step reads `rundirs.txt` automatically.
-
-### Calculate their relaxed energies on the GPU
-
-```sh
-python run_umlp_torchsim.py --batch-size 8 --summary torchsim-AL0.json >> torchsim.out 2>&1
-```
-
-Run this command as **one Python process**. It handles eight structures together
-on the GPU. The pretrained Orb model parameters may be downloaded on first
-use, which requires an internet connection. A successful run
-writes a relaxed `structure.vasp` and an `energy.dat` in each calculation
-directory. You can watch progress in another terminal with `tail -f torchsim.out`.
-
-If this command fails, check `torchsim.out` before proceeding. The script stops
-with an error if any structure has not converged: the forces must fall below
-the relaxation tolerance before its energy can be used for training.
-
-### Collect the energies
-
-```sh
-mpirun -n 8 abics_mlref input.toml >> mlref.out 2>&1
-```
-
-This is the same command as the first step. Now that the reference calculations
-are complete, abICS reads their results and prepares the training data.
-
-### Train the on-lattice model
-
-```sh
-abics_train input.toml >> train.out 2>&1
-```
-
-This creates the trained model in `baseinput/`. Training progress is recorded
-in `train.out` and `train0/stdout`.
-
-### Calculate the temperature dependence
-
-```sh
-mpirun -n 8 abics_sampling input.toml >> sampling.out 2>&1
-```
-
-This runs Monte Carlo at eight temperatures from 600 to 2,000 K. The result is
-written to `MC0/DOI.dat`; `MC0/` holds the first cycle's Monte Carlo results.
-The degree of inversion (DOI), explained in Section 7, measures Mg/Al mixing.
-
-## 6. Improve the model with a second cycle
-
-The first model learned from random Mg/Al arrangements. abICS now selects
-arrangements visited during the first Monte Carlo run, so the added training
-data cover configurations encountered during sampling. In the same directory,
-repeat the five steps from Section 5:
-
-```sh
-mpirun -n 8 abics_mlref input.toml >> mlref.out 2>&1
-python run_umlp_torchsim.py --batch-size 8 --summary torchsim-AL1.json >> torchsim.out 2>&1
-mpirun -n 8 abics_mlref input.toml >> mlref.out 2>&1
-abics_train input.toml >> train.out 2>&1
-mpirun -n 8 abics_sampling input.toml >> sampling.out 2>&1
-```
-
-The new reference calculations go into `AL1/`, and the new Monte Carlo results
-into `MC1/`. Wait for each command to finish successfully before running the next.
-
-## 7. Read your result
-
-```sh
+cat MC0/DOI.dat
 cat MC1/DOI.dat
+cat AL1/convergence.dat
 ```
 
-The first three columns are:
+Read the first three columns of each `DOI.dat` as temperature in K, mean DOI
+and estimated error of the mean. Compare the two predictions at the same
+temperature. Where did adding data change the curve most? Your values will
+vary with the random arrangements, training and sampling.
 
-| Column | Meaning |
-| --- | --- |
-| 1 | Temperature in K |
-| 2 | Mean degree of inversion (DOI) |
-| 3 | Estimated error of the mean |
+![Example DOI curves before and after adding 40 training structures](docs/doi-two-cycles.png)
 
-DOI measures how often Al occupies the eight sites assigned to Mg in the normal
-spinel structure. A value of 0 means no inversion; 1 means full inversion.
-Compare columns 1 and 2 in `MC0/DOI.dat` and `MC1/DOI.dat` to see how adding
-training data changes the curve.
+In this example the largest change was at 800 K, from 0.241 to 0.053.
+The error bars show the third column of each file.
 
-**Two cycles demonstrate the workflow; they do not establish convergence.**
-For a reliable curve, check that adding learning cycles no longer changes the
-DOI curve appreciably, and that longer Monte Carlo runs started with different
-random seeds give consistent results within their statistical errors.
-A separate extended calculation with seven learning cycles illustrates these
-checks and the numerical criteria used to judge convergence. See the
-[convergence example](docs/validation.md#doi-convergence).
+`AL1/convergence.dat` tells you how well the **first** model predicted the
+40 new SevenNet-Omni energies before retraining. Look for the root mean square error
+(RMSE) in the `all` row. For individual pairs, open `AL1/0/energy_corr.dat`.
+Its columns give the ænet prediction, SevenNet-Omni reference (both in eV per cell)
+and sample index for replica 0. In `AL0` the prediction is `NaN` because
+there was no trained model yet.
 
-## If something goes wrong
+To evaluate the second model, see the [optional extra reference step](docs/reference.md#evaluate-the-second-model).
+
+**Two cycles demonstrate the workflow.** To test convergence, add cycles and
+check whether the DOI curve stabilizes. Then repeat longer sampling runs
+with independent random seeds. See the [validation results](docs/validation.md)
+and the [separate seven-cycle Orb example](docs/validation.md#doi-convergence).
+
+## Resume or extend the run
+
+Keep the working directory intact. After an interruption, wait for any running
+processes to stop, then rerun `abics_al input.toml`. It reads `ALloop.progress`
+and skips completed stages. To add a third cycle, change `max_iterations`
+to `3` and run the same command. For an independent run, start from a fresh
+copy as in Section 2.
 
 | Symptom | What to check |
 | --- | --- |
-| GPU check prints `False` | Activate the environment and check inside your allocated GPU job. |
-| MPI reports too few slots | Allocate eight MPI tasks, matching `input.toml`. |
-| ænet program not found | Check the three full executable paths in `input.toml`. |
-| Relaxation fails | Read `torchsim.out` and the affected directory's `torchsim_relaxation.json`. |
-| Script reports existing reference outputs | Keep those results; start a separate calculation in a fresh copy of the input files. |
-
-Keep the `AL*`, `MC*`, and progress files together. abICS uses them to track the
-workflow. To continue learning, follow Section 6 rather than starting again
-at Section 5. To start an independent calculation, copy
-`examples/active_learning_umlp` from your local abICS repository to a new working
-directory and set the ænet paths in its `input.toml`. Keep the previous
-calculation directory intact.
-
-For offline model loading, other potentials, optimization settings, and complete
-verification results, see the [detailed reference](docs/reference.md).
+| GPU check prints `False` | Activate the environment and check inside your GPU allocation. |
+| SevenNet-Omni weights missing | Check that the compute node can read the file printed by `abics_download_model input.toml`. |
+| GPU memory exhausted | Check for other GPU jobs. For a CPU run, set `device = "cpu"` in `[mlref.solver]` in a fresh copy. |
+| Relaxation or training fails | Read the latest `al_driver/abics_al_*.log` and the relevant `al_driver/train_*.log`. Check the three ænet paths. |
+| MPI reports too few slots | Request eight tasks and check the [Slurm settings](docs/reference.md#slurm). |
