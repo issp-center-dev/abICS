@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>4.1. Getting started with the Potts model &#8212; abICS 2.3-dev documentation</title>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=1e655c66" />
+    <script src="../_static/documentation_options.js?v=4e4c84c2"></script>
+    <script src="../_static/doctools.js?v=9a2dae69"></script>
+    <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="4.2. Constructing a neural network model" href="aenet.html" />
+    <link rel="prev" title="4. Tutorial" href="index.html" />
+   
+  <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="getting-started-with-the-potts-model">
+<span id="sec-tutorial-potts"></span><h1><span class="section-number">4.1. </span>Getting started with the Potts model<a class="headerlink" href="#getting-started-with-the-potts-model" title="Link to this heading">¶</a></h1>
+<p>This section explains how to run and analyze a sampling calculation of abICS
+by using the Potts model, which is built into abICS.
+Neither a first-principles code nor a machine learning model is needed, and
+the runtime depends on the hardware and whether Numba is installed.
+It is recommended to try this section first to check the installation and to
+get used to the workflow before proceeding to the following sections.</p>
+<p>The input files are provided in <code class="docutils literal notranslate"><span class="pre">examples/potts</span></code> (replica exchange Monte Carlo method)
+and <code class="docutils literal notranslate"><span class="pre">examples/potts_pamc</span></code> (population annealing Monte Carlo method).</p>
+<section id="model">
+<h2><span class="section-number">4.1.1. </span>Model<a class="headerlink" href="#model" title="Link to this heading">¶</a></h2>
+<p>The ferromagnetic <span class="math notranslate nohighlight">\(Q\)</span>-state Potts model on a hypercubic lattice is defined by</p>
+<div class="math notranslate nohighlight">
+\[\mathcal{H} = -\sum_{\langle i j \rangle} \delta_{\sigma_i, \sigma_j},
+\qquad \sigma_i = 0, 1, \dots, Q-1,\]</div>
+<p>where the sum runs over the nearest-neighbor pairs under the periodic boundary condition.
+In the examples, <span class="math notranslate nohighlight">\(Q=2\)</span> on the square lattice is used, which is equivalent to the Ising model.
+In the thermodynamic limit, it shows a phase transition at
+<span class="math notranslate nohighlight">\(k_B T_c = 1/\log(1+\sqrt{2}) \simeq 1.135\)</span>.</p>
+<p>As the order parameter, abICS records <span class="math notranslate nohighlight">\(m = N_0/N - 1/Q\)</span>, where <span class="math notranslate nohighlight">\(N\)</span> is the number of sites
+and <span class="math notranslate nohighlight">\(N_0\)</span> is the number of sites with <span class="math notranslate nohighlight">\(\sigma_i = 0\)</span>.</p>
+</section>
+<section id="replica-exchange-monte-carlo-method">
+<h2><span class="section-number">4.1.2. </span>Replica exchange Monte Carlo method<a class="headerlink" href="#replica-exchange-monte-carlo-method" title="Link to this heading">¶</a></h2>
+<section id="input-file">
+<h3>Input file<a class="headerlink" href="#input-file" title="Link to this heading">¶</a></h3>
+<p>The input file <code class="docutils literal notranslate"><span class="pre">examples/potts/L8/input.toml</span></code> for the <span class="math notranslate nohighlight">\(8 \times 8\)</span> lattice is as follows.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling]</span>
+<span class="n">nreplicas</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
+<span class="n">nprocs_per_replica</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="n">kTstart</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.9</span>
+<span class="n">kTend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.3</span>
+<span class="n">nsteps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span><span class="w"> </span><span class="c1"># Number of steps for sampling</span>
+<span class="n">RXtrial_frequency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">64</span>
+<span class="n">sample_frequency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
+<span class="n">print_frequency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="n">reload</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+
+<span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'potts'</span>
+
+<span class="k">[config]</span>
+<span class="n">Q</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
+<span class="n">L</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">8</span><span class="p">,</span><span class="mi">8</span><span class="p">]</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">[sampling]</span></code> section specifies the parameters of the Monte Carlo sampling.
+Eight replicas (<code class="docutils literal notranslate"><span class="pre">nreplicas</span></code>) are prepared at the temperatures between <code class="docutils literal notranslate"><span class="pre">kTstart</span></code> and <code class="docutils literal notranslate"><span class="pre">kTend</span></code>.
+Each replica performs <code class="docutils literal notranslate"><span class="pre">nsteps</span></code> Monte Carlo steps; an exchange of the temperatures is tried
+every <code class="docutils literal notranslate"><span class="pre">RXtrial_frequency</span></code> steps and the observables are recorded every <code class="docutils literal notranslate"><span class="pre">sample_frequency</span></code> steps.
+The sampler is the replica exchange Monte Carlo method (<code class="docutils literal notranslate"><span class="pre">sampler</span> <span class="pre">=</span> <span class="pre">&quot;RXMC&quot;</span></code>) by default.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> section specifies the solver that calculates the energy.
+<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">'potts'</span></code> selects the built-in Potts model.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[config]</span></code> section specifies the model: the number of states <code class="docutils literal notranslate"><span class="pre">Q</span></code> and the lattice size <code class="docutils literal notranslate"><span class="pre">L</span></code>.</p></li>
+</ul>
+<p>The optional <code class="docutils literal notranslate"><span class="pre">[config]</span> <span class="pre">multistep</span></code> key defaults to <code class="docutils literal notranslate"><span class="pre">true</span></code>. With Numba installed,
+one sweep is compiled; without it the Python kernel is used.
+Use <code class="docutils literal notranslate"><span class="pre">multistep</span> <span class="pre">=</span> <span class="pre">&quot;python&quot;</span></code> to force the Python block implementation, or
+<code class="docutils literal notranslate"><span class="pre">multistep</span> <span class="pre">=</span> <span class="pre">false</span></code> for individual trial steps. The same seed gives the same
+trajectory across these modes in the current implementation, but not in older releases
+that used a different random-number sequence.</p>
+<p>See <a class="reference internal" href="../inputfiles/index.html"><span class="doc">Input Files Format</span></a> for details.
+The directories <code class="docutils literal notranslate"><span class="pre">L16</span></code> and <code class="docutils literal notranslate"><span class="pre">L24</span></code> contain the inputs that differ only in <code class="docutils literal notranslate"><span class="pre">L</span></code>.</p>
+</section>
+<section id="running-the-calculation">
+<h3>Running the calculation<a class="headerlink" href="#running-the-calculation" title="Link to this heading">¶</a></h3>
+<p>Move to the directory and run <code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code>.
+The number of MPI processes must not be smaller than the number of replicas.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>examples/potts/L8
+$<span class="w"> </span>mpiexec<span class="w"> </span>-np<span class="w"> </span><span class="m">8</span><span class="w"> </span>abics_sampling<span class="w"> </span>input.toml
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>If the number of MPI processes is smaller than <code class="docutils literal notranslate"><span class="pre">nreplicas</span></code>, the program stops with the message
+<code class="docutils literal notranslate"><span class="pre">ERROR!</span> <span class="pre">Please</span> <span class="pre">run</span> <span class="pre">with</span> <span class="pre">at</span> <span class="pre">least</span> <span class="pre">as</span> <span class="pre">many</span> <span class="pre">MPI</span> <span class="pre">processes</span> <span class="pre">as</span> <span class="pre">the</span> <span class="pre">number</span> <span class="pre">of</span> <span class="pre">replicas</span></code>.
+If your MPI implementation refuses to start more processes than the number of cores,
+reduce <code class="docutils literal notranslate"><span class="pre">nreplicas</span></code> or use the corresponding option of your MPI
+(for example <code class="docutils literal notranslate"><span class="pre">--oversubscribe</span></code> for Open MPI).</p>
+</div>
+<p>The following files are created in the current directory.</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">energy.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">magnetization.dat</span></code></p>
+<p>The seven columns are the temperature, the mean, second moment, and variance, each statistic followed by its error.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">logZ.dat</span></code></p>
+<p>The five columns are the temperature, the cumulative log ratio <span class="math notranslate nohighlight">\(\log[Z(T)/Z(T_{\max})]\)</span>
+and its error, and the log ratio between adjacent temperatures and its error.
+The first row is zero at the highest sampled temperature (<span class="math notranslate nohighlight">\(k_B T_{\max}=1.3\)</span> here).
+Unlike PAMC, RXMC does not use infinite temperature as the reference; the PAMC formula
+for absolute free energy below cannot be applied to this RXMC output without knowing <span class="math notranslate nohighlight">\(Z(T_{\max})\)</span>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kTs.npy</span></code></p>
+<p>The temperatures of the replicas.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span></code>, …</p>
+<p>The directories of the replicas, which hold the raw data such as <code class="docutils literal notranslate"><span class="pre">obs.dat</span></code> and <code class="docutils literal notranslate"><span class="pre">acceptance_ratio.dat</span></code>.</p>
+</li>
+</ul>
+</section>
+<section id="analyzing-the-result">
+<h3>Analyzing the result<a class="headerlink" href="#analyzing-the-result" title="Link to this heading">¶</a></h3>
+<p>In the replica exchange method, each replica moves among the temperatures during the run.
+<code class="docutils literal notranslate"><span class="pre">abicsRXsepT</span></code> reorders the samples by temperature and stores them in the <code class="docutils literal notranslate"><span class="pre">Tseparate</span></code> directory.
+Use the same number of processes as for <code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>mpiexec<span class="w"> </span>-np<span class="w"> </span><span class="m">8</span><span class="w"> </span>abicsRXsepT<span class="w"> </span>input.toml
+</pre></div>
+</div>
+<p>Then, the script <code class="docutils literal notranslate"><span class="pre">examples/potts/calc_observables.py</span></code> calculates the thermal averages at each temperature
+from <code class="docutils literal notranslate"><span class="pre">Tseparate/&lt;i&gt;/energies.dat</span></code>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python3<span class="w"> </span>../calc_observables.py
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><code class="docutils literal notranslate"><span class="pre">calc_observables.py</span></code> requires <code class="docutils literal notranslate"><span class="pre">abicsRXsepT</span></code> to be run beforehand.
+When <code class="docutils literal notranslate"><span class="pre">Tseparate</span></code> is not found, it shows a message and stops.</p>
+</div>
+<p>One line is printed for each temperature (the digits are truncated here; results vary between runs):</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span># 1: T
+# 2,3: e
+# 4,5: spec
+# 6,7: m
+# 8,9: m2
+# 10,11: chi
+# 12,13: u
+0.9 -123.85 0.14 22.58 1.89 0.193 0.013 0.2316 0.0008 0.216 0.006 1.008 0.001
+...
+1.3 -99.95 0.44 61.74 3.35 0.037 0.012 0.0904 0.0023 0.068 0.002 1.550 0.034
+</pre></div>
+</div>
+<p>The columns are the temperature, and the following quantities each followed by its error:
+the energy of the whole system <span class="math notranslate nohighlight">\(\langle E \rangle\)</span>,
+the heat capacity <span class="math notranslate nohighlight">\((\langle E^2 \rangle - \langle E \rangle^2)/T^2\)</span>,
+the order parameter <span class="math notranslate nohighlight">\(\langle m \rangle\)</span>,
+<span class="math notranslate nohighlight">\(\langle m^2 \rangle\)</span>,
+the susceptibility <span class="math notranslate nohighlight">\((\langle m^2 \rangle - \langle m \rangle^2)/T\)</span>,
+and the Binder ratio <span class="math notranslate nohighlight">\(\langle m^4 \rangle/\langle m^2 \rangle^2\)</span>.
+The first half of the samples is discarded as thermalization, and the errors are estimated by the bootstrap method.
+The bootstrap treats samples as independent and can underestimate uncertainty when successive samples are correlated.</p>
+<p>The energy rises from close to the ground-state value <span class="math notranslate nohighlight">\(-2N = -128\)</span> toward high temperatures,
+and the Binder ratio grows from 1 (ordered phase) as the temperature crosses <span class="math notranslate nohighlight">\(T_c\)</span>.
+By repeating the same procedure in <code class="docutils literal notranslate"><span class="pre">L16</span></code> and <code class="docutils literal notranslate"><span class="pre">L24</span></code>, the size dependence can be examined.</p>
+</section>
+</section>
+<section id="population-annealing-monte-carlo-method">
+<h2><span class="section-number">4.1.3. </span>Population annealing Monte Carlo method<a class="headerlink" href="#population-annealing-monte-carlo-method" title="Link to this heading">¶</a></h2>
+<p>In the population annealing Monte Carlo (PAMC) method, the replicas are cooled step by step from a high temperature
+and resampled on the way. It gives the free energy at each temperature as a by-product.</p>
+<section id="id1">
+<h3>Input file<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h3>
+<p>The input file <code class="docutils literal notranslate"><span class="pre">examples/potts_pamc/L8/input.toml</span></code> is as follows.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling]</span>
+<span class="n">sampler</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"PAMC"</span>
+<span class="n">nreplicas</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4</span>
+<span class="n">nprocs_per_replica</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="n">kTstart</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">2.0</span>
+<span class="n">kTend</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.5</span>
+<span class="n">kTnum</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16</span>
+<span class="n">nsteps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16384</span>
+<span class="n">resample_frequency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4</span>
+<span class="n">sample_frequency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">128</span>
+<span class="n">print_frequency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="n">reload</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+
+<span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'potts'</span>
+
+<span class="k">[config]</span>
+<span class="n">Q</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
+<span class="n">L</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="mi">8</span><span class="p">]</span>
+</pre></div>
+</div>
+<p>The differences from the replica exchange method are in the <code class="docutils literal notranslate"><span class="pre">[sampling]</span></code> section:
+<code class="docutils literal notranslate"><span class="pre">sampler</span> <span class="pre">=</span> <span class="pre">&quot;PAMC&quot;</span></code> selects the method, and the temperature is lowered from <code class="docutils literal notranslate"><span class="pre">kTstart</span></code> to <code class="docutils literal notranslate"><span class="pre">kTend</span></code>
+through <code class="docutils literal notranslate"><span class="pre">kTnum</span></code> temperature points.
+<code class="docutils literal notranslate"><span class="pre">resample_frequency</span></code> specifies how often (in units of the temperature points) the replicas are resampled.</p>
+</section>
+<section id="id2">
+<h3>Running the calculation<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>examples/potts_pamc/L8
+$<span class="w"> </span>mpiexec<span class="w"> </span>-np<span class="w"> </span><span class="m">4</span><span class="w"> </span>abics_sampling<span class="w"> </span>input.toml
+</pre></div>
+</div>
+<p>The number of MPI processes must not be smaller than <code class="docutils literal notranslate"><span class="pre">nreplicas</span></code> in this case, too.
+No post-processing tool is needed; the following files are written by <code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code>.</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">energy.dat</span></code></p>
+<p>The temperature, <span class="math notranslate nohighlight">\(\langle E \rangle\)</span>, <span class="math notranslate nohighlight">\(\langle E^2 \rangle\)</span>, and
+<span class="math notranslate nohighlight">\(\langle E^2 \rangle - \langle E \rangle^2\)</span>, each followed by its error.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">magnetization.dat</span></code></p>
+<p>The same for the order parameter <span class="math notranslate nohighlight">\(m\)</span>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">logZ.dat</span></code></p>
+<p>The temperature, <span class="math notranslate nohighlight">\(\log Z\)</span> and its error, and <span class="math notranslate nohighlight">\(\log (Z/Z')\)</span> between the successive temperatures and its error.</p>
+</li>
+</ul>
+</section>
+<section id="comparison-with-the-exact-solution">
+<h3>Comparison with the exact solution<a class="headerlink" href="#comparison-with-the-exact-solution" title="Link to this heading">¶</a></h3>
+<p><span class="math notranslate nohighlight">\(\log Z\)</span> in <code class="docutils literal notranslate"><span class="pre">logZ.dat</span></code> is measured from the infinite-temperature limit
+(the first line of the file is <code class="docutils literal notranslate"><span class="pre">inf</span> <span class="pre">0.0</span> <span class="pre">...</span></code>).
+The free energy per site is therefore obtained as</p>
+<div class="math notranslate nohighlight">
+\[-\beta f = \frac{\log Z + N \log Q}{N}.\]</div>
+<p>The script <code class="docutils literal notranslate"><span class="pre">examples/potts_pamc/exact_ising.py</span></code> (SciPy is required) prints the exact values of
+the energy per site, <span class="math notranslate nohighlight">\(-\beta f\)</span>, and the squared magnetization in the thermodynamic limit
+as functions of <span class="math notranslate nohighlight">\(\beta\)</span>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python3<span class="w"> </span>../exact_ising.py<span class="w"> </span>&gt;<span class="w"> </span>exact.dat
+</pre></div>
+</div>
+<p>An example of the comparison for <span class="math notranslate nohighlight">\(L=8\)</span> (<span class="math notranslate nohighlight">\(N=64\)</span>) is shown below. The values vary from run to run.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 15.4%" />
+<col style="width: 30.8%" />
+<col style="width: 15.4%" />
+<col style="width: 23.1%" />
+<col style="width: 15.4%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(k_B T\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\((\log Z + N \log 2)/N\)</span></p></th>
+<th class="head"><p>exact</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\langle E \rangle/N\)</span></p></th>
+<th class="head"><p>exact</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>2.0</p></td>
+<td><p>1.22</p></td>
+<td><p>1.259</p></td>
+<td><p>-1.26</p></td>
+<td><p>-1.279</p></td>
+</tr>
+<tr class="row-odd"><td><p>1.0</p></td>
+<td><p>1.98</p></td>
+<td><p>2.026</p></td>
+<td><p>-1.88</p></td>
+<td><p>-1.873</p></td>
+</tr>
+<tr class="row-even"><td><p>0.5</p></td>
+<td><p>3.96</p></td>
+<td><p>4.000</p></td>
+<td><p>-2.00</p></td>
+<td><p>-1.999</p></td>
+</tr>
+</tbody>
+</table>
+<p>The results agree with the exact values within a few percent.
+The remaining difference comes from the small number of replicas and from the finite lattice size.
+Increasing <code class="docutils literal notranslate"><span class="pre">nreplicas</span></code> (and the number of MPI processes accordingly) improves the estimates,
+in particular that of <span class="math notranslate nohighlight">\(\log Z\)</span>.</p>
+</section>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+<h1 class="logo"><a href="../index.html">abICS</a></h1>
+
+
+
+
+
+
+
+
+<h3>Navigation</h3>
+<p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. About abICS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../install/index.html">2. Install</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../how_to_use/index.html">3. Basic Usage</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="index.html">4. Tutorial</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#">4.1. Getting started with the Potts model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="aenet.html">4.2. Constructing a neural network model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="aenet.html#monte-carlo-sampling">4.3. Monte Carlo sampling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="umlp.html">4.4. Universal machine-learning potentials</a></li>
+<li class="toctree-l2"><a class="reference internal" href="other_models.html">4.5. Sampling using other machine learning models</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../inputfiles/index.html">5. Input Files Format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../outputfiles/index.html">6. Output Files Format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tools/index.html">7. Miscellaneous tools</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../algorithm/index.html">8. Algorithm</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledge/index.html">9. Acknowledgement</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contact/index.html">10. Contacts</a></li>
+</ul>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="../index.html">Documentation overview</a><ul>
+  <li><a href="index.html"><span class="section-number">4. </span>Tutorial</a><ul>
+      <li>Previous: <a href="index.html" title="previous chapter"><span class="section-number">4. </span>Tutorial</a></li>
+      <li>Next: <a href="aenet.html" title="next chapter"><span class="section-number">4.2. </span>Constructing a neural network model</a></li>
+  </ul></li>
+  </ul></li>
+</ul>
+</div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="../search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &#169;2019-, Institute for Solid State Physics, University of Tokyo.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 7.4.7</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 0.7.16</a>
+      
+      |
+      <a href="../_sources/tutorial/potts.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

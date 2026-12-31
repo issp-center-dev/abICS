@@ -151,10 +151,22 @@ In that case, please prepare a suitable file.</p></li>
 <h4>OpenMX<a class="headerlink" href="#openmx" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p>URL : <a class="reference external" href="http://www.openmx-square.org">http://www.openmx-square.org</a></p></li>
-<li><p>Available version: 3.9</p></li>
+<li><p>Checked with versions 3.9 and 4.0.1.</p></li>
 <li><p>Reference file rule</p>
 <ul>
 <li><p>Please set the reference file name as <code class="docutils literal notranslate"><span class="pre">base.dat</span></code> .</p></li>
+<li><p>If <code class="docutils literal notranslate"><span class="pre">DATA.PATH</span></code> is not given, <code class="docutils literal notranslate"><span class="pre">../DFT_DATA19</span></code> relative to the directory of the <code class="docutils literal notranslate"><span class="pre">openmx</span></code> executable specified by <code class="docutils literal notranslate"><span class="pre">path</span></code> is used.</p></li>
+<li><p>An explicit relative <code class="docutils literal notranslate"><span class="pre">DATA.PATH</span></code> is resolved against the directory in which abICS is launched, before OpenMX changes into its run directory.</p></li>
+</ul>
+</li>
+<li><p>Set <code class="docutils literal notranslate"><span class="pre">run_scheme</span></code> to <code class="docutils literal notranslate"><span class="pre">mpi_spawn_wrapper</span></code>. abICS starts OpenMX with <code class="docutils literal notranslate"><span class="pre">MPI_Comm_spawn</span></code>.</p>
+<ul>
+<li><p>With Intel MPI, set the environment variable <code class="docutils literal notranslate"><span class="pre">I_MPI_SPAWN=on</span></code>; otherwise <code class="docutils literal notranslate"><span class="pre">MPI_Comm_spawn</span></code> fails.</p></li>
+<li><p>If Intel MPI still stalls in solver finalization, try setting <code class="docutils literal notranslate"><span class="pre">I_MPI_ASYNC_PROGRESS=1</span></code>.</p></li>
+<li><p>To avoid reusing an old result, the runner removes the previous <code class="docutils literal notranslate"><span class="pre">.out</span></code>, <code class="docutils literal notranslate"><span class="pre">.dat#</span></code> and <code class="docutils literal notranslate"><span class="pre">.xyz</span></code> for the current System.Name before starting OpenMX and requires new nonempty files.</p></li>
+<li><p>To bound the wait for completion status after spawning, set <code class="docutils literal notranslate"><span class="pre">ABICS_MPI_SPAWN_TIMEOUT</span></code>
+to a positive number of seconds (choose a value suitable for the solver).
+If unset, the wait is unbounded and the batch job walltime still applies.</p></li>
 </ul>
 </li>
 </ul>

@@ -157,10 +157,22 @@ K_POINTS gamma
 <h4>OpenMX<a class="headerlink" href="#openmx" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p>URL : <a class="reference external" href="http://www.openmx-square.org">http://www.openmx-square.org</a></p></li>
-<li><p>バージョンは 3.9 を利用してください。</p></li>
+<li><p>バージョン 3.9 および 4.0.1 で動作確認済。</p></li>
 <li><p>参照ファイル</p>
 <ul>
 <li><p>参照ファイル名は <code class="docutils literal notranslate"><span class="pre">base.dat</span></code> にしてください。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">DATA.PATH</span></code> を指定しない場合、 <code class="docutils literal notranslate"><span class="pre">path</span></code> で指定した <code class="docutils literal notranslate"><span class="pre">openmx</span></code> の実行ファイルのディレクトリから見た <code class="docutils literal notranslate"><span class="pre">../DFT_DATA19</span></code> が使われます。</p></li>
+<li><p>相対パスの <code class="docutils literal notranslate"><span class="pre">DATA.PATH</span></code> は、OpenMX が実行ディレクトリに移動する前に、abICS の起動ディレクトリを基準として絶対パスに変換されます。</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">run_scheme</span></code> には <code class="docutils literal notranslate"><span class="pre">mpi_spawn_wrapper</span></code> を指定してください。abICS は <code class="docutils literal notranslate"><span class="pre">MPI_Comm_spawn</span></code> で OpenMX を起動します。</p>
+<ul>
+<li><p>Intel MPI を利用する場合は、環境変数 <code class="docutils literal notranslate"><span class="pre">I_MPI_SPAWN=on</span></code> を設定してください。設定しないと <code class="docutils literal notranslate"><span class="pre">MPI_Comm_spawn</span></code> が失敗します。</p></li>
+<li><p>Intel MPI でソルバーの終了処理が停止する場合は、 <code class="docutils literal notranslate"><span class="pre">I_MPI_ASYNC_PROGRESS=1</span></code> の設定も試してください。</p></li>
+<li><p>古い結果の再利用防止のため、実行前に対象の System.Name の <code class="docutils literal notranslate"><span class="pre">.out</span></code>、 <code class="docutils literal notranslate"><span class="pre">.dat#</span></code>、 <code class="docutils literal notranslate"><span class="pre">.xyz</span></code> を削除し、新しい空でないファイルの生成を確認します。</p></li>
+<li><p>起動後の終了ステータス待機時間を制限する場合は、環境変数 <code class="docutils literal notranslate"><span class="pre">ABICS_MPI_SPAWN_TIMEOUT</span></code> に
+ソルバーに応じた正の秒数を指定してください。未設定の場合は待機時間を制限せず、
+バッチジョブの実行時間制限が適用されます。</p></li>
 </ul>
 </li>
 </ul>
