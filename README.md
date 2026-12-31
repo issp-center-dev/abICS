@@ -14,6 +14,11 @@ interface.
 
 ## Examples
 
+Input files are provided in the [`examples`](examples) directory.
+
+- [Potts RXMC](examples/potts) and [Potts PAMC](examples/potts_pamc): built-in
+  models requiring no external solver; a good starting point.
+- [Quantum ESPRESSO active-learning example](examples/active_learning_qe).
 - [Universal-potential spinel tutorial](examples/active_learning_umlp/README.md): train an
   on-lattice model from Orb reference energies, with batched GPU relaxation via TorchSim
   ([日本語](examples/active_learning_umlp/README.ja.md)).
