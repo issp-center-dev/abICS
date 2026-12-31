@@ -71,7 +71,11 @@ class TestNextAction(unittest.TestCase):
             # just written: a sampling run may still be alive
             with self.assertRaises(drv.DriverError) as cm:
                 drv.set_aside_interrupted_mc(tmpdir, 1, driver_dir)
-            self.assertIn("may still be active", str(cm.exception))
+            message = str(cm.exception)
+            self.assertIn("may still be active", message)
+            self.assertIn("heuristic", message)
+            self.assertLess(message.index("MPI processes"), message.index("120 s"))
+            self.assertLess(message.index("120 s"), message.index("--force-sampling-restart"))
             make_old(os.path.join(tmpdir, "MC1"))
             moved = drv.set_aside_interrupted_mc(tmpdir, 1, driver_dir)
             self.assertFalse(os.path.exists(os.path.join(tmpdir, "MC1")))
@@ -515,7 +519,8 @@ class TestRunDriverWithStubbedStages(unittest.TestCase):
             with self.assertRaises(drv.DriverError):
                 self.run_loop(tmpdir, 0, [])
 
-    def run_with_al(self, tmpdir, al_section, max_iterations=2, evaluate=None, **stub_kwargs):
+    def run_with_al(self, tmpdir, al_section, max_iterations=2, evaluate=None,
+                    force_sampling_restart=False, **stub_kwargs):
         tomlfile = os.path.join(tmpdir, "input.toml")
         with open(tomlfile, "w") as f:
             f.write("[al]\n")
@@ -530,7 +535,9 @@ class TestRunDriverWithStubbedStages(unittest.TestCase):
                  unittest.mock.patch.object(drv, "run_train", train), \
                  unittest.mock.patch.object(drv, "run_sampling", sampling), \
                  unittest.mock.patch.object(drv, "require_libensemble", lambda: None):
-                return drv.run_driver(params_root, tomlfile, max_iterations, evaluate_final_model=evaluate), calls
+                state = drv.run_driver(params_root, tomlfile, max_iterations, evaluate_final_model=evaluate,
+                                       force_sampling_restart=force_sampling_restart)
+                return state, calls
         finally:
             os.chdir(cwd)
 
@@ -649,6 +656,26 @@ class TestRunDriverWithStubbedStages(unittest.TestCase):
                     drv.run_driver(params_root, os.path.join(tmpdir, "input.toml"), 1)
             self.assertIn("reload", str(cm.exception))
 
+    def test_force_sampling_restart_only_skips_inactivity_check(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.assertRaisesRegex(drv.DriverError, "sampling failed"):
+                self.run_with_al(tmpdir, {}, max_iterations=1, fail_sampling_at=0)
+            with self.assertRaisesRegex(drv.DriverError, "may still be active"):
+                self.run_with_al(tmpdir, {"force_sampling_restart": True}, max_iterations=1)
+            driver_dir = os.path.join(tmpdir, drv.DRIVER_DIR)
+            lock = drv.DriverLock(driver_dir)
+            lock.acquire()
+            try:
+                with unittest.mock.patch.object(drv, "_process_command", return_value="abics_al input.toml"):
+                    with self.assertRaisesRegex(drv.DriverError, "another abics_al"):
+                        self.run_with_al(tmpdir, {}, max_iterations=1, force_sampling_restart=True)
+            finally:
+                lock.release()
+            state, calls = self.run_with_al(tmpdir, {}, max_iterations=1, force_sampling_restart=True)
+            self.assertEqual(state, "done")
+            self.assertEqual(calls, [("sampling", 0)])
+            self.assertEqual(len([p for p in os.listdir(driver_dir) if p.startswith("MC0.interrupted-")]), 1)
+
     def test_driver_refuses_while_a_stage_of_a_killed_driver_runs(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             driver_dir = os.path.join(tmpdir, drv.DRIVER_DIR)
@@ -656,9 +683,9 @@ class TestRunDriverWithStubbedStages(unittest.TestCase):
             child = subprocess.Popen(["sleep", "60"], start_new_session=True)
             try:
                 drv.StageRecord(driver_dir).write("sampling", child.pid, "sleep")
-                with self.assertRaises(drv.DriverError) as cm:
-                    self.run_with_al(tmpdir, {})
-                self.assertIn("still running", str(cm.exception))
+                for force in (False, True):
+                    with self.assertRaisesRegex(drv.DriverError, "still running"):
+                        self.run_with_al(tmpdir, {}, force_sampling_restart=force)
                 self.assertFalse(os.path.exists(os.path.join(driver_dir, drv.LOCK_FILE)))  # lock released
             finally:
                 os.killpg(child.pid, 9)

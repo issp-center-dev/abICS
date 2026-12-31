@@ -34,6 +34,21 @@ uses `srun` for MPI jobs, add the following line **inside the existing
 sampling_command = "srun -n {nprocs} abics_sampling {input}"
 ```
 
+To help `abics_al` decide whether the next stage fits in the four-hour job,
+add these settings to the existing `[al]` section. All times are in seconds.
+Adjust the estimates for your system.
+
+```toml
+walltime = 14400
+walltime_margin = 600
+stage_estimates = { mlref = 240, train = 20, sampling = 105 }
+```
+
+Before starting a stage, the driver checks that its estimated duration plus
+the 10-minute margin fits in the remaining time. Without an estimate, it starts
+the first run of that stage whenever more than 10 minutes remain. For later
+cycles it uses the longest recorded time for that stage.
+
 ## Local checkpoint
 
 `abics_download_model input.toml` prints the cached checkpoint path. Copy

@@ -221,8 +221,13 @@ in the detailed guide.
 
 ## Resume or extend the run
 
-- **Resume** — Once all processes from the interrupted run have stopped,
-  rerun `abics_al input.toml` in the working directory.
+- **Resume** — First check that all MPI processes from the previous run have
+  exited and can no longer write to the sampling directories (e.g. `MC0`).
+  Rerun `abics_al input.toml` in the working directory. If sampling was
+  interrupted, the driver requires **120 seconds** without writes as a
+  precaution. Once you have verified that sampling has stopped, you can skip
+  this wait with `abics_al input.toml --force-sampling-restart`. The driver
+  saves the partial results in `al_driver/` and repeats the interrupted run.
 - **Extend** — After both cycles finish, set `max_iterations = 3` in `[al]`
   and run the same command to add a third cycle. Before restarting the driver,
   you can increase or decrease `nsteps` in `[sampling]` for the next sampling run.

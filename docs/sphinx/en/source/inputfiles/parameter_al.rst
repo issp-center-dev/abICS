@@ -39,9 +39,14 @@ error while that group is still alive (the message gives the ``kill`` command; w
 it, then rerun) and removes the record once it has ended. A group id reused by unrelated processes (e.g. after a
 reboot) is recognized as stale; when this cannot be decided, remove ``stage.pid`` by hand as the message says.
 A record from another host must be checked by hand, like the lock; remove both ``abics_al.lock`` and ``stage.pid``.
-A stop by ``stage_timeout`` or SIGTERM is sent to this group, and the launcher stops its MPI ranks. Ranks that
-survive a killed launcher cannot be detected this way, which is why an unrecorded ``MC<n>`` that was modified
-within the last 120 seconds is not moved aside but reported as possibly still running.
+A stop by ``stage_timeout`` or SIGTERM is sent to this group, and the launcher stops its MPI ranks.
+
+Before restarting interrupted sampling, verify that all MPI processes from the previous run have exited
+and can no longer write to ``MC<n>``. Some ranks may survive their launcher.
+As a safeguard, ``abics_al`` refuses to restart for 120 seconds after the last write to the unfinished
+directory. This interval is a heuristic. If you have verified that sampling has stopped, run
+``abics_al input.toml --force-sampling-restart`` to skip only this wait for the current restart.
+The driver lock and running stage checks still apply.
 
 The file format is as follows.
 

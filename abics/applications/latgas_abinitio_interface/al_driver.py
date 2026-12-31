@@ -300,10 +300,20 @@ def last_modified(path: str) -> float:
     return newest
 
 
-def set_aside_interrupted_mc(rootdir: str, n: int, driver_dir: str) -> str:
+def sampling_restart_advice(n: int, age: Optional[float] = None) -> str:
+    recent = "" if age is None else f"MC{n} was modified {age:.0f} s ago, so a sampling run may still be active. "
+    return (
+        f"First verify that all MPI processes from the previous run have exited and can no longer write to MC{n}.\n"
+        f"{recent}As a safeguard, abics_al refuses to restart until {RECENT_ACTIVITY:.0f} s after the last "
+        f"write to MC{n}. This interval is a heuristic.\n"
+        "If you have confirmed that sampling has stopped, use --force-sampling-restart to skip only this wait."
+    )
+
+
+def set_aside_interrupted_mc(rootdir: str, n: int, driver_dir: str, *, force_sampling_restart: bool = False) -> str:
     """Move an unfinished ``MC<n>`` into the driver directory and return its new path.
 
-    Refuses when the directory was modified within :data:`RECENT_ACTIVITY`
+    Unless explicitly overridden, refuses if the directory was modified within :data:`RECENT_ACTIVITY`
     seconds: the sampling run may still be alive although ``stage.pid``
     (:class:`StageRecord`) did not say so, for example MPI ranks that
     survived their killed launcher, a driver killed before the record was
@@ -312,11 +322,9 @@ def set_aside_interrupted_mc(rootdir: str, n: int, driver_dir: str) -> str:
     source = os.path.join(rootdir, f"MC{n}")
     age = time.time() - last_modified(source)
     if age < RECENT_ACTIVITY:
-        raise DriverError(
-            f"MC{n} is not recorded in ALloop.progress but was modified {age:.0f} s ago: a sampling run may "
-            f"still be active. Make sure no abics_sampling is running, then rerun abics_al "
-            f"(after {RECENT_ACTIVITY:.0f} s without changes the directory is moved aside and the sampling repeated)."
-        )
+        if not force_sampling_restart:
+            raise DriverError(sampling_restart_advice(n, age))
+        logger.warning(f"--Skipping the inactivity check for MC{n} (--force-sampling-restart).")
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     target = os.path.join(driver_dir, f"MC{n}.interrupted-{stamp}")
     shutil.move(source, target)
@@ -700,7 +708,12 @@ def run_sampling(params: DriverParams, params_root: dict, tomlfile: str, n: int,
     nreplicas, nprocs = sampling_nprocs(params_root)
     args = expand_command(params.sampling_command, input=tomlfile, nreplicas=nreplicas, nprocs=nprocs)
     logfile = os.path.join(driver_dir, f"sampling_{n}.log")
-    rc = run_child(args, logfile, params.stage_timeout, StageRecord(driver_dir), "sampling")
+    try:
+        rc = run_child(args, logfile, params.stage_timeout, StageRecord(driver_dir), "sampling")
+    except DriverInterrupted as e:
+        if os.path.isdir(os.path.join(rootdir, f"MC{n}")):
+            raise DriverError(f"abics_al interrupted by {e}. {sampling_restart_advice(n)}") from None
+        raise
     if rc != 0:
         raise DriverError(f"MC{n}: sampling failed (exit status {rc}); see {logfile}")
     if not wait_for_progress(rootdir, f"MC{n}", params.progress_wait) or not os.path.isdir(
@@ -903,11 +916,14 @@ def run_driver(
     max_iterations: Optional[int] = None,
     forget_durations: bool = False,
     evaluate_final_model: Optional[bool] = None,
+    force_sampling_restart: bool = False,
 ) -> str:
     """Run the active-learning loop; returns ``"done"`` or ``"walltime"``.
 
     ``max_iterations`` and ``evaluate_final_model`` override the ``[al]``
-    section when given.  Raises :class:`DriverError` when a stage fails or
+    section when given.  ``force_sampling_restart`` skips only the inactivity
+    check for a sampling run already interrupted at startup.
+    Raises :class:`DriverError` when a stage fails or
     the directory is in an inconsistent state.
     """
     reference_batch_size(params_root.get("mlref", {}))
@@ -946,10 +962,10 @@ def run_driver(
     lock.acquire()
     try:
         StageRecord(driver_dir).check()  # a stage left running by a killed driver
-        state = _run_loop(params, params_root, tomlfile, rootdir, driver_dir, clock)
+        state = _run_loop(params, params_root, tomlfile, rootdir, driver_dir, clock, force_sampling_restart)
     except DriverInterrupted as e:
-        logger.error(f"-abics_al interrupted by {e}; the running stage was stopped. Rerun to continue.")
-        raise DriverError(f"interrupted by {e}") from None
+        raise DriverError(f"abics_al interrupted by {e}. Check that all processes from this run have stopped "
+                          "before rerunning abics_al.") from None
     finally:
         lock.release()
     if state == "walltime" and params.resubmit_command:
@@ -957,7 +973,7 @@ def run_driver(
     return state
 
 
-def _run_loop(params, params_root, tomlfile, rootdir, driver_dir, clock) -> str:
+def _run_loop(params, params_root, tomlfile, rootdir, driver_dir, clock, force_sampling_restart=False) -> str:
     logger.info(f"-Target: {params.max_iterations} Monte Carlo run(s) (MC0 .. MC{params.max_iterations - 1})")
     stages_finished_here = 0
     while True:
@@ -1000,7 +1016,9 @@ def _run_loop(params, params_root, tomlfile, rootdir, driver_dir, clock) -> str:
         if message:
             logger.warning(f"-{message}")
         if action == "sampling_interrupted":
-            moved = set_aside_interrupted_mc(rootdir, n, driver_dir)
+            moved = set_aside_interrupted_mc(
+                rootdir, n, driver_dir, force_sampling_restart=force_sampling_restart and stages_finished_here == 0
+            )
             logger.warning(f"-MC{n} exists but was never recorded in ALloop.progress: the sampling run did not finish.")
             logger.warning(f"--Moved it to {moved}; running the sampling again.")
             action = "sampling"
