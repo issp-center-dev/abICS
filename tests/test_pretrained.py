@@ -18,7 +18,8 @@ class TestPretrainedModels(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        # The resolver returns resolved paths; the temporary directory may be a symlink.
+        self.root = Path(directory.name).resolve()
 
     def test_mace_cache_and_default(self):
         models = MagicMock()
