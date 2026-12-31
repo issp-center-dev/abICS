@@ -17,6 +17,10 @@
 import os
 import shutil
 import unittest
+import tempfile
+import subprocess
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -84,7 +88,7 @@ class TestOpenMX(unittest.TestCase):
         res = OpenMXInputFile(os.path.join(self.workdir, "Al.dat"))
         ref = OpenMXInputFile(os.path.join(self.datadir, "input", "Al.dat"))
         ref["System.CurrrentDirectory"] = [self.workdir + "/"]
-        ref["DATA.PATH"] = [os.path.join(self.datadir, "bin", "..", "DFT_DATA19")]
+        ref["DATA.PATH"] = [os.path.abspath(os.path.join(self.datadir, "bin", "..", "DFT_DATA19"))]
 
         self.assertEqual(res, ref)
 
@@ -95,3 +99,68 @@ class TestOpenMX(unittest.TestCase):
         workdir = "work"
         res = self.solver.input.cl_args(nprocs, nthreads, workdir)
         self.assertEqual(res, [os.path.join(workdir, "Al.dat"), "-nt", str(nthreads)])
+
+    def test_relative_data_path_is_resolved_in_parent(self):
+        # An explicit relative path must retain the same meaning after cd.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            data = Path(self.datadir) / "DFT_DATA19"
+            relative = os.path.relpath(data, os.getcwd())
+            original = (Path(self.datadir) / "baseinput" / "base.dat").read_text()
+            (base / "base.dat").write_text(original + f"\nDATA.PATH {relative}\n")
+            self.solver.input.from_directory(str(base))
+            self.assertEqual(self.solver.input.base_openmx_input["DATA.PATH"],
+                             [str(data.resolve())])
+
+    def test_reused_directory_zero_exit_without_results(self):
+        self.solver.input.from_directory(os.path.join(self.datadir, "baseinput"))
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            # First invocation had valid results.
+            for name in ("Al.out", "Al.dat#", "Al.xyz"):
+                shutil.copyfile(Path(self.datadir) / "output" / name, run / name)
+            previous = self.solver.output.get_results(tmp)
+            self.assertTrue(np.isfinite(previous.energy))
+            for name in ("Al.dat", "restart.dat", "Other.out"):
+                (run / name).touch()
+            self.solver.input.prepare_run(tmp)
+            # A solver reporting success without generating output.
+            subprocess.run(["/bin/true"], cwd=tmp, check=True)
+            with self.assertRaisesRegex(RuntimeError, "did not produce"):
+                self.solver.input.validate_run(tmp)
+            with self.assertRaises(FileNotFoundError):
+                self.solver.output.get_results(tmp)
+            for name in ("Al.dat", "restart.dat", "Other.out"):
+                self.assertTrue((run / name).exists())
+            # Fresh, complete results are accepted; partial results are not.
+            for name in ("Al.out", "Al.dat#", "Al.xyz"):
+                shutil.copyfile(Path(self.datadir) / "output" / name, run / name)
+            self.solver.input.validate_run(tmp)
+            (run / "Al.xyz").write_text("")
+            with self.assertRaisesRegex(RuntimeError, "Al.xyz"):
+                self.solver.input.validate_run(tmp)
+
+    def test_wrapper_rejects_zero_exit_in_reused_directory(self):
+        from mpi4py import MPI
+        from abics.applications.latgas_abinitio_interface.run_base_mpi import (
+            RunMpispawnWrapper,
+        )
+
+        self.solver.input.from_directory(os.path.join(self.datadir, "baseinput"))
+        runner = RunMpispawnWrapper("/bin/true", 1, 1, MPI.COMM_SELF)
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("Al.out", "Al.dat#", "Al.xyz"):
+                shutil.copyfile(Path(self.datadir) / "output" / name, Path(tmp) / name)
+            # Execute the real shell wrapper, mocking only MPI spawn/abort.
+            with patch("abics.applications.latgas_abinitio_interface.run_base_mpi.MPI") as mpi:
+                mpi.COMM_SELF.Spawn.side_effect = (
+                    lambda executable, args, maxprocs: subprocess.run(
+                        [executable, *args], check=True
+                    )
+                )
+                with self.assertRaisesRegex(RuntimeError, "did not produce"):
+                    runner.submit("OpenMX", self.solver.input, tmp)
+                mpi.COMM_WORLD.Abort.assert_called_once_with(1)
+                mpi.COMM_SELF.Iprobe.assert_called()
+            with self.assertRaises(FileNotFoundError):
+                self.solver.output.get_results(tmp)

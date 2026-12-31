@@ -22,6 +22,9 @@ from abc import ABCMeta, abstractmethod
 import copy
 import os
 import shlex
+import shutil
+import tempfile
+import math
 import subprocess
 import sys
 import time
@@ -163,6 +166,18 @@ class RunMpispawn(Run):
         return 0
 
 
+def _run_input_hook(solverinput, hook, output_dir):
+    """Run a solver-specific lifecycle hook, aborting all ranks on failure."""
+    method = getattr(solverinput, hook, None)
+    if method is not None:
+        try:
+            method(output_dir)
+        except Exception as exc:
+            print(f"{hook}: {exc}", file=sys.stderr, flush=True)
+            MPI.COMM_WORLD.Abort(1)
+            raise
+
+
 class RunMpispawnReady(Run):
     """
     Invoker via mpi_comm_spawn for solvers which is MPI_Comm_spawn-ready
@@ -234,6 +249,7 @@ class RunMpispawnReady(Run):
 
         """
         solverinput.write_input(output_dir=output_dir)
+        _run_input_hook(solverinput, "prepare_run", output_dir)
 
         # Barrier so that spawn is atomic between processes.
         # This is to make sure that vasp processes are spawned one by one according to
@@ -294,6 +310,8 @@ class RunMpispawnReady(Run):
             solverinput.update_info_from_files(output_dir, rerun)
             rerun -= 1
             self.submit(solver_name, solverinput, output_dir, rerun)
+        else:
+            _run_input_hook(solverinput, "validate_run", output_dir)
 
         # commspawn = MPI.COMM_SELF.Spawn(self.path_to_vasp, #/home/issp/vasp/vasp.5.3.5/bin/vasp",
         #                                args=[output_dir],
@@ -309,6 +327,56 @@ class RunMpispawnReady(Run):
         # commspawn.Disconnect()
         # os.chdir(cwd)
         return 0
+
+
+def _relative_to(arg: str, directory: str) -> str:
+    """Return ``arg`` relative to ``directory`` if it is a path inside it."""
+    if os.path.isabs(arg):
+        directory = os.path.abspath(directory)
+        if os.path.commonpath([os.path.abspath(arg), directory]) == directory:
+            return os.path.relpath(arg, directory)
+    return arg
+
+
+def _spawn_wrapper(solver, args, rundir, statusdir):
+    """Build a shell wrapper publishing one atomic status file per child."""
+    solver = os.path.expanduser(solver)
+    if os.path.sep in solver:
+        solver = os.path.abspath(solver)
+    command = " ".join(shlex.quote(arg) for arg in
+                       [solver] + [_relative_to(arg, rundir) for arg in args])
+    # mktemp reserves a unique name even when multiple MPI children on
+    # different nodes have the same PID. Only complete files end in .done.
+    return (
+        "if cd {rundir}; then {command}; rc=$?; else rc=$?; fi; "
+        "tmp=$(mktemp {template}) || exit 1; "
+        """printf '%s\\n' "$rc" > "$tmp" && mv "$tmp" "$tmp.done"; """
+        'exit "$rc"'
+    ).format(rundir=shlex.quote(rundir), command=command,
+             template=shlex.quote(os.path.join(statusdir, "status.XXXXXXXX")))
+
+
+def _wait_spawn_status(statusdirs, nprocs, timeout=None, poll_interval=1.0, progress=None):
+    """Wait for every child; fail promptly on any reported nonzero status."""
+    started = timer()
+    while True:
+        if progress is not None:
+            progress()
+        pending = []
+        for statusdir in statusdirs:
+            files = [f for f in os.listdir(statusdir) if f.endswith(".done")]
+            for filename in files:
+                with open(os.path.join(statusdir, filename)) as f:
+                    status = f.read().strip()
+                if status != "0":
+                    raise RuntimeError(f"{statusdir}: solver exited with status {status}")
+            if len(files) != nprocs:
+                pending.append(f"{statusdir} ({len(files)}/{nprocs} children)")
+        if not pending:
+            return
+        if timeout is not None and timer() - started >= timeout:
+            raise TimeoutError("Solver completion timeout: " + ", ".join(pending))
+        time.sleep(poll_interval)
 
 
 class RunMpispawnWrapper(Run):
@@ -375,76 +443,50 @@ class RunMpispawnWrapper(Run):
         status : int
             Always returns 0
         """
-        solverinput.write_input(output_dir)
+        try:
+            # Resolve paths before changing cwd inside the child shell.
+            output_dir = os.path.abspath(output_dir)
+            solverinput.write_input(output_dir)
+            _run_input_hook(solverinput, "prepare_run", output_dir)
+            cl_args = solverinput.cl_args(self.nprocs, self.nthreads, output_dir)
+        except Exception as exc:
+            print(f"{solver_name}: preparing {output_dir} failed: {exc}", file=sys.stderr, flush=True)
+            MPI.COMM_WORLD.Abort(1)
+            raise
 
-        # Barrier so that spawn is atomic between processes.
-        # This is to make sure that vasp processes are spawned one by one according to
-        # MPI policy (hopefully on adjacent nodes)
-        # (might be MPI implementation dependent...)
-
-        # for i in range(self.commsize):
-        #    self.comm.Barrier()
-        #    if i == self.commrank:
-        failed_dir = []
-        cl_argslist = self.comm.gather(
-            solverinput.cl_args(self.nprocs, self.nthreads, output_dir), root=0
-        )
+        cl_argslist = self.comm.gather(cl_args, root=0)
         solverrundirs = self.comm.gather(output_dir, root=0)
-
-        checkfilename = "abacus_solver_finished"
-
         if self.commrank == 0:
-
-            wrappers = [
-                "rm -f {checkfile}; {solvername} {cl_args}; echo $? > {checkfile}".format(
-                    checkfile=shlex.quote(os.path.join(output_dir, checkfilename)),
-                    solvername=self.path_to_solver,
-                    cl_args=" ".join(map(shlex.quote, cl_args)),
-                )
-                for cl_args in cl_argslist
-            ]
-
-            start = timer()
-            commspawn = [
-                MPI.COMM_SELF.Spawn(
-                    os.getenv("SHELL"), args=["-c", wrapper], maxprocs=self.nprocs
-                )
-                for wrapper in wrappers
-            ]
-            end = timer()
-            print("rank ", self.worldrank, " took ", end - start, " to spawn")
-            sys.stdout.flush()
-            start = timer()
-            for rundir in solverrundirs:
-                while True:
-                    if os.path.exists(os.path.join(rundir, checkfilename)):
-                        break
-                    time.sleep(1)
-            end = timer()
-            print(
-                "rank ",
-                self.worldrank,
-                " took ",
-                end - start,
-                " for " + solver_name + "execution",
-            )
-
-            # if len(failed_dir) != 0:
-            #     print(
-            #         solver_name + " failed in directories: \n " + "\n".join(failed_dir)
-            #     )
-            #     sys.stdout.flush()
-            #     if rerun == 0:
-            #         MPI.COMM_WORLD.Abort()
+            try:
+                raw_timeout = os.environ.get("ABICS_MPI_SPAWN_TIMEOUT")
+                timeout = float(raw_timeout) if raw_timeout else None
+                if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
+                    raise ValueError("ABICS_MPI_SPAWN_TIMEOUT must be positive and finite (seconds)")
+                # Never consume a completion marker left by a previous run.
+                statusdirs = [tempfile.mkdtemp(prefix="abacus_solver_finished.",
+                                               dir=rundir)
+                              for rundir in solverrundirs]
+                wrappers = [_spawn_wrapper(self.path_to_solver, args, rundir, statusdir)
+                            for args, rundir, statusdir in zip(cl_argslist, solverrundirs, statusdirs)]
+                start = timer()
+                commspawn = [
+                    MPI.COMM_SELF.Spawn("/bin/sh", args=["-c", wrapper], maxprocs=self.nprocs)
+                    for wrapper in wrappers
+                ]
+                print("rank ", self.worldrank, " took ", timer() - start, " to spawn", flush=True)
+                # Intel MPI may need calls into MPI in the parent for children
+                # to leave MPI_Finalize. Do not use a blocking intercommunicator
+                # operation: the wrapper also supports non-MPI executables.
+                _wait_spawn_status(statusdirs, self.nprocs, timeout,
+                                   poll_interval=0.01, progress=MPI.COMM_SELF.Iprobe)
+                for statusdir in statusdirs:
+                    shutil.rmtree(statusdir)
+            except Exception as exc:
+                print(f"{solver_name} failed: {exc}", file=sys.stderr, flush=True)
+                MPI.COMM_WORLD.Abort(1)
+                raise
         self.comm.Barrier()
-
-        # Rerun if Solver failed
-        # failed_dir = self.comm.bcast(failed_dir, root=0)
-        # if len(failed_dir) != 0:
-        #     solverinput.update_info_from_files(output_dir, rerun)
-        #     rerun -= 1
-        #     self.submit(solverinput, output_dir, rerun)
-
+        _run_input_hook(solverinput, "validate_run", output_dir)
         return 0
 
 

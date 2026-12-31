@@ -26,3 +26,16 @@ and put them into `~/opt/qe/pot`
 1. Put binary `openmx` into `~/opt/openmx/bin`
 2. Put datafiles `DFT_DATA19` into `~/opt/openmx/`
 3. Invoke `do_openmpi.sh` or `do_mpich.sh`
+
+## MPI spawn finalization smoke test (no OpenMX required)
+
+From the repository root, using the MPI distribution linked to mpi4py:
+
+```sh
+timeout 60s mpiexec -n 2 python tests/integration/openmx/test_spawn_finalize.py
+```
+
+This launches two groups of two MPI children via the shell wrapper and checks that
+they return from `MPI_Finalize()`. On Intel MPI set `I_MPI_SPAWN=on`; test
+first without asynchronous progress, then with `I_MPI_ASYNC_PROGRESS=1`
+if necessary. The external timeout also bounds the spawn call itself.
