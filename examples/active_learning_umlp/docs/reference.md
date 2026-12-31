@@ -46,8 +46,7 @@ use_pretrained = false
 checkpoint = "/shared/models/checkpoint_sevennet_omni.pth"
 ```
 
-A job with a missing checkpoint stops before generating the new reference
-set. Keep the same weights and path when you resume.
+Make sure the compute node can read this file.
 
 ## Run one stage at a time
 
@@ -146,13 +145,13 @@ python -m pip install 'sevenn[cueq12]==0.13.0'
 
 Then set `accelerator = "cueq"` in the same place. Initial compilation may
 take several minutes. Select only one accelerator. Run `abics_al input.toml`
-as in the main guide and keep the backend and accelerator unchanged on restart.
+as in the main guide.
 
 ## Inspect results and restart
 
 | File | What to look for |
 | --- | --- |
-| `AL0/mlip.json` | Checkpoint identity, model settings and input checksums |
+| `AL0/mlip.json` | Reference model and calculation settings |
 | `AL0/batch.json` | TorchSim only. Actual maximum batch size, model calls, splits and retries |
 | `AL0/0/input0/initial.vasp` | Arrangement before perturbation |
 | `AL0/0/input0/baseinput0/input.json` | Exact starting structure, including perturbation |
@@ -161,10 +160,8 @@ as in the main guide and keep the backend and accelerator unchanged on restart.
 | `AL1/parity.png` | Predictions versus references for the first model, if Matplotlib is available |
 | `al_summary.dat` | Errors across reference steps with a preceding model |
 
-After an interruption, rerun the same command with the same input and
-working directory. The native solver reuses verified, completed results.
-The driver moves an interrupted sampling run aside and repeats it.
-Start a new working copy to change the model, backend or relaxation settings.
+Keep the reference model, relaxation settings, backend (ASE or TorchSim)
+and accelerator the same across cycles. See [Resume or extend the run](../README.md#resume-or-extend-the-run).
 
 ## Evaluate the second model
 
@@ -178,10 +175,40 @@ abics_al input.toml --evaluate-final-model
 
 This adds 40 reference calculations in `AL2` and updates `al_summary.dat`.
 It leaves training and sampling for a future cycle. The two error estimates
-use different sets of sampled structures. For a convergence check, track DOI
-across more cycles and test longer independent sampling runs using the same
-trained model. The error column in `DOI.dat` can underestimate uncertainty
-when successive samples are correlated. See the [seven-cycle study](validation.md#doi-convergence).
+use different sets of sampled structures.
+
+## Check sampling convergence
+
+To see how much the DOI varies from sampling alone, keep the trained ænet
+model fixed. After the driver finishes, copy the model and inputs into a new
+directory so the check stays separate from the learning loop.
+
+```sh
+mkdir sampling-check
+cp -r baseinput input.toml calc_DOI.py MgAl2O4.vasp sampling-check/
+cd sampling-check
+```
+
+In the copied `input.toml`, start by changing `nsteps = 6400` to
+`nsteps = 25600` in `[sampling]`. Set `seed = 12345` in that section and keep
+`reload = false`. Run sampling directly.
+
+```sh
+export OMP_NUM_THREADS=1
+mpiexec -n 8 abics_sampling input.toml
+```
+
+Repeat in a second fresh directory with a different seed. Compare the mean
+DOI in `DOI.dat` at each temperature. Double `nsteps` and check whether both
+the run-to-run differences and the changes with run length are small enough
+for your purpose. Correlated samples can make the reported errors too small.
+
+If replicas rarely move between low and high temperatures, try closer
+temperature spacing. For example, setting `nreplicas = 15` in `[sampling]`
+gives 100 K intervals from 600 to 2,000 K and retains all eight original
+temperatures. Request 15 CPU tasks and use `mpiexec -n 15` for this check.
+See the [seven-cycle Orb study](validation.md#doi-convergence) for an example
+of comparing independent runs and estimating uncertainty.
 
 ## Other potentials and custom scripts
 

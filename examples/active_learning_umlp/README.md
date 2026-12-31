@@ -137,6 +137,10 @@ directory. Check that the following command prints `True`.
 python -c 'import torch; print(torch.cuda.is_available())'
 ```
 
+**Keep the reference model and relaxation settings consistent across cycles**
+so the training energies are comparable. Leave `ALloop.progress` and the
+files in `AL0/`, `MC0/` and later run directories untouched.
+
 Start **one** driver process. It launches MPI sampling itself.
 
 ```sh
@@ -196,7 +200,8 @@ vary with the random arrangements, training and sampling.
 
 ![Example DOI curves before and after adding 40 training structures](docs/doi-two-cycles.png)
 
-In this example the largest change was at 800 K, from 0.241 to 0.053.
+In this [example run](docs/validation.md), the largest change was at 800 K,
+from 0.241 to 0.053.
 The error bars show the third column of each file.
 
 `AL1/convergence.dat` tells you how well the **first** model predicted the
@@ -208,18 +213,19 @@ there was no trained model yet.
 
 To evaluate the second model, see the [optional extra reference step](docs/reference.md#evaluate-the-second-model).
 
-**Two cycles demonstrate the workflow.** To test convergence, add cycles and
-check whether the DOI curve stabilizes. Then repeat longer sampling runs
-with independent random seeds. See the [validation results](docs/validation.md)
-and the [separate seven-cycle Orb example](docs/validation.md#doi-convergence).
+**Two cycles demonstrate the workflow.** Add learning cycles until the DOI
+curve stabilizes. Then check sampling convergence with **longer Monte Carlo
+runs** using the same trained ænet model. If replicas rarely exchange
+temperatures, try more replicas. See [Check sampling convergence](docs/reference.md#check-sampling-convergence)
+in the detailed guide.
 
 ## Resume or extend the run
 
-Keep the working directory intact. After an interruption, wait for any running
-processes to stop, then rerun `abics_al input.toml`. It reads `ALloop.progress`
-and skips completed stages. To add a third cycle, change `max_iterations`
-to `3` and run the same command. For an independent run, start from a fresh
-copy as in Section 2.
+- **Resume** — Once all processes from the interrupted run have stopped,
+  rerun `abics_al input.toml` in the working directory.
+- **Extend** — After both cycles finish, set `max_iterations = 3` in `[al]`
+  and run the same command to add a third cycle. Before restarting the driver,
+  you can increase or decrease `nsteps` in `[sampling]` for the next sampling run.
 
 | Symptom | What to check |
 | --- | --- |
