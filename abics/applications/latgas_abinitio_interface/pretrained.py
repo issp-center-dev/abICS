@@ -110,7 +110,40 @@ def _chgnet_checkpoint(name, allow_download):
     return path
 
 
+DEFAULT_ORB_MODEL = "orb-v3-conservative-20-omat"
+
+
+def orb_loader(name):
+    from orb_models.forcefield.pretrained import ORB_PRETRAINED_MODELS
+
+    # Only periodic force fields, excluding molecular and dispersion-only models.
+    if name not in ORB_PRETRAINED_MODELS or not (
+        name.endswith(("-omat", "-mpa", "-v2")) and name.startswith("orb-")
+    ):
+        raise ValueError(f"Unknown or unsupported Orb model {name!r}")
+    return ORB_PRETRAINED_MODELS[name]
+
+
+def _orb_checkpoint(name, allow_download):
+    from inspect import signature
+
+    from cached_path import (
+        cached_path, find_latest_cached, get_cache_dir, resource_to_filename,
+    )
+
+    # Use the installed Orb release's URL and cache, without a network
+    # freshness check during sampling.
+    url = signature(orb_loader(name)).parameters["weights_path"].default
+    cached = find_latest_cached(url)
+    if cached is not None:
+        return cached
+    if allow_download:
+        return cached_path(url)
+    return get_cache_dir() / resource_to_filename(url)
+
+
 _MODELS = {
+    "orb": (DEFAULT_ORB_MODEL, _orb_checkpoint),
     "mace": (None, _mace_checkpoint),
     "sevennet": ("7net-0", _sevennet_checkpoint),
     "chgnet": ("0.3.0", _chgnet_checkpoint),

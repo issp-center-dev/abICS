@@ -57,7 +57,7 @@ Keywords
    **Format :** str
 
    **Description :**
-   The solver type (``OpenMX, QE, VASP, aenet, aenetPyLammps, nequip, allegro, mlip_3, sevennet, mace, chgnet, potts``).
+   The solver type (``OpenMX, QE, VASP, aenet, aenetPyLammps, nequip, allegro, mlip_3, sevennet, mace, chgnet, orb, potts``).
    When ``potts``, the following parameters are not used.
 
 -  ``path``
@@ -86,7 +86,7 @@ Keywords
    high-symmetry saddle point. Set ``perturb = 0.0`` or ``perturb = false``
    to disable the displacement.
 
-   For SevenNet, MACE and CHGNet, ``relax = false`` skips optimization but
+   For SevenNet, MACE, CHGNet, and Orb, ``relax = false`` skips optimization but
    leaves this initial displacement enabled by default. Repeated evaluations
    of the same configuration can then give different energies.
 
@@ -98,7 +98,7 @@ Keywords
    Specify atomic species to "ignore" in neural network models such as ``aenet``. For those that always have an occupancy of 1, it is computationally more efficient to ignore their presence when training and evaluating neural network models.
 
   
--  ``use_pretrained`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+-  ``use_pretrained`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
 
    **Format :** bool
 
@@ -106,7 +106,7 @@ Keywords
    By default (``true``), the solver loads a pretrained model by name.
    Set this to ``false`` to read a local model from ``checkpoint`` or ``base_input_dir``.
 
--  ``pretrained`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+-  ``pretrained`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
 
    **Format :** str
 
@@ -122,6 +122,7 @@ Keywords
    - MACE uses the package default, e.g. ``"medium-mpa-0"`` in 0.3.17. To select a size, set
      ``pretrained = "small"``.
    - CHGNet uses the default of ``CHGNet.load()``. Examples include ``"0.3.0"`` and ``"r2scan"``.
+   - Orb defaults to ``"orb-v3-conservative-20-omat"``. Local checkpoints must match this architecture.
 
 -  ``modal`` (Only for ``type = "sevennet"``)
 
@@ -132,7 +133,7 @@ Keywords
    For example, ``"7net-mf-0"`` accepts ``"PBE"`` or ``"R2SCAN"``.
    This also works with local checkpoints. Omit it for single-fidelity models.
 
--  ``checkpoint`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+-  ``checkpoint`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
 
    **Format :** str
 
@@ -151,9 +152,9 @@ Keywords
    In ``[sampling.solver]``, omit ``checkpoint`` to use the latest model from
    ``abics_train`` or multiple input directories. Each solver reads the current
    model in its own ``base_input_dir``. The filenames are ``deployed.pth`` (SevenNet),
-   ``deployed.model`` (MACE), and ``deployed.pth.tar`` (CHGNet).
+   ``deployed.model`` (MACE), ``deployed.pth.tar`` (CHGNet), and ``deployed.ckpt`` (Orb).
 
--  ``relax`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+-  ``relax`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
 
    **Format :** bool
 
@@ -165,7 +166,7 @@ Keywords
    Set ``relax = false`` to skip both atomic and cell relaxation.
    To evaluate the energy at the input coordinates, also set ``perturb = 0.0``.
 
--  ``relax_cell`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+-  ``relax_cell`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
 
    **Format :** bool
 
@@ -179,7 +180,7 @@ Keywords
    so their Cartesian positions can change. This also affects partially fixed atoms.
    Keep ``relax_cell = false`` to preserve fixed Cartesian coordinates.
 
--  ``fmax`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+-  ``fmax`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
 
    **Format :** float
 
@@ -188,7 +189,7 @@ Keywords
    With ``relax_cell = true``, this also applies to the cell forces derived from stress.
    Used only when ``relax = true``.
 
--  ``max_steps`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+-  ``max_steps`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
 
    **Format :** positive integer
 
@@ -198,14 +199,14 @@ Keywords
    that reference calculation as failed. It never uses the unconverged energy.
    This limit is independent of the number of Monte Carlo steps.
 
--  ``optimizer`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+-  ``optimizer`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
 
    **Format :** str
 
    **Description :**
    ASE optimizer for relaxation. Choose ``"BFGS"`` (default), ``"LBFGS"``, or ``"FIRE"``.
 
--  ``optimizer_options`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+-  ``optimizer_options`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
 
    **Format :** TOML table
 
@@ -231,7 +232,7 @@ Keywords
       optimizer = "FIRE"
       optimizer_options = { maxstep = 0.1, dt = 0.05 }
 
--  ``relaxation_stages`` (SevenNet, MACE, and CHGNet)
+-  ``relaxation_stages`` (SevenNet, MACE, CHGNet, and Orb)
 
    **Format :** nonempty array of TOML tables
 
@@ -273,7 +274,7 @@ Keywords
    Omit the stage tables to use the single-stage settings in the solver section.
    Setting ``relax = false`` skips all stages.
 
--  ``device`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``)
+-  ``device`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
 
    **Format :** str
 

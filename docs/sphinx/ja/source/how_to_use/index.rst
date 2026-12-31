@@ -210,6 +210,13 @@ MACE
 
   - 学習を行う場合: MACEのinputファイル ``input.yaml`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
 
+Orb
+***
+
+- https://github.com/orbital-materials/orb-models
+
+- ``orb-models==0.5.5`` で CPU と GPU の動作を確認しました。学習済みモデルを使用する場合は、ジョブ投入前にログインノードで ``abics_download_model input.toml`` を実行してください。
+
 CHGNet
 ***********
 

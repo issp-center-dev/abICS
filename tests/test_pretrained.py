@@ -94,6 +94,33 @@ class TestPretrainedModels(unittest.TestCase):
             self.assertEqual(resolve("sevennet", "7net-omat"), str(cached))
             util.pretrained_name_to_path.assert_called_once_with("7net-omat")
 
+    def test_orb_uses_local_cache_during_sampling(self):
+        def load(weights_path="https://example.org/model.ckpt"):
+            raise AssertionError("Checkpoint lookup should not initialize Orb")
+
+        registry = {"orb-v3-conservative-20-omat": load}
+        cache = MagicMock()
+        cache.get_cache_dir.return_value = self.root
+        cache.resource_to_filename.return_value = "hash"
+        cache.find_latest_cached.return_value = None
+        path = self.root / "hash.etag"
+        cache.cached_path.return_value = path
+        packages = {
+            "orb_models.forcefield.pretrained": SimpleNamespace(ORB_PRETRAINED_MODELS=registry),
+            "cached_path": cache,
+        }
+        with patch.dict(sys.modules, packages):
+            with self.assertRaisesRegex(FileNotFoundError, "abics_download_model orb"):
+                resolve("orb")
+            with self.assertRaisesRegex(ValueError, "unsupported Orb"):
+                resolve("orb", "unknown", allow_download=True)
+            cache.cached_path.assert_not_called()
+            path.write_bytes(b"checkpoint")
+            self.assertEqual(resolve("orb", allow_download=True), str(path))
+            cache.find_latest_cached.return_value = path
+            self.assertEqual(resolve("orb"), str(path))
+            cache.cached_path.assert_called_once_with("https://example.org/model.ckpt")
+
     def test_chgnet_is_bundled(self):
         package = SimpleNamespace(__file__=str(self.root / "__init__.py"))
         with patch.dict(sys.modules, {"chgnet": package}):
@@ -110,6 +137,9 @@ class TestPretrainedModels(unittest.TestCase):
         download_model.main(["sevennet", "7net-omat"])
         lookup.assert_called_once_with("sevennet", "7net-omat", allow_download=True)
         self.assertIn("/cache/model", output.getvalue())
+        lookup.reset_mock()
+        download_model.main(["orb"])
+        lookup.assert_called_once_with("orb", None, allow_download=True)
         lookup.reset_mock()
         config = self.root / "input.toml"
         config.write_text("""

@@ -156,7 +156,7 @@ class DFTParams:
         params.max_steps = d.get("max_steps", params.max_steps)
         params.optimizer = d.get("optimizer", params.optimizer)
         params.optimizer_options = d.get("optimizer_options", params.optimizer_options)
-        if params.solver.lower() in MLIP_SOLVERS:
+        if params.solver.lower() in MLIP_SOLVERS + ("orb",):
             params._read_model_settings(d)
             if params.relax:
                 params._read_relaxation(d)

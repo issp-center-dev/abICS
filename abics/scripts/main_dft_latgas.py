@@ -330,7 +330,7 @@ def main_dft_latgas(params_root: MutableMapping):
                 if (
                     dftparams.use_tmpdir
                     and dftparams.use_pretrained
-                    and dftparams.solver.lower() in ("sevennet", "mace", "chgnet")
+                    and dftparams.solver.lower() in ("sevennet", "mace", "chgnet", "orb")
                 ):
                     for directory in dftparams.base_input_dir:
                         makedirs_on_all_nodes(commAll, directory, exist_ok=True)

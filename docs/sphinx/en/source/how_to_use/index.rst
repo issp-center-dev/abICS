@@ -215,6 +215,13 @@ MACE
 
   - When training a model: place the MACE input file ``input.yaml`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[train]`` section.
 
+Orb
+***
+
+- https://github.com/orbital-materials/orb-models
+
+- Checked with ``orb-models==0.5.5`` on CPU and GPU. Run ``abics_download_model input.toml`` on the login node before sampling with pretrained weights.
+
 CHGNet
 ******
 

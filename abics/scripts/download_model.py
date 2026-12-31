@@ -13,7 +13,7 @@ from abics.applications.latgas_abinitio_interface.pretrained import (
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Prepare pretrained sampling, observer and reference models on the login node.",
-        usage="%(prog)s {mace,sevennet,chgnet} [MODEL] | %(prog)s input.toml",
+        usage="%(prog)s {mace,sevennet,chgnet,orb} [MODEL] | %(prog)s input.toml",
     )
     parser.add_argument("source", help="solver name or path to an abICS input file")
     parser.add_argument("model", nargs="?", help="model name (default: solver default)")
@@ -24,7 +24,7 @@ def main(argv=None):
     if MPI.COMM_WORLD.Get_size() != 1:
         parser.error("Run abics_download_model once without mpiexec.")
     try:
-        if args.source.lower() in ("mace", "sevennet", "chgnet"):
+        if args.source.lower() in ("mace", "sevennet", "chgnet", "orb"):
             requests = [(args.source.lower(), args.model)]
         else:
             if args.model is not None:
