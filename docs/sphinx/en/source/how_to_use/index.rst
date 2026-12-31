@@ -228,6 +228,7 @@ MACE
   - For pretrained models, run ``abics_download_model input.toml`` once on the login node before submitting the job.
 
   - When training a model: place the MACE input file ``input.yaml`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[train]`` section.
+    ``abics_train`` uses the exported ``<name>.model`` for sampling. With ``swa: true``, it uses the stage-two model ``<name>_stagetwo.model``.
 
 Orb
 ***

@@ -224,6 +224,7 @@ MACE
   - 学習済みモデルを使う場合は、ジョブの投入前にログインノードで ``abics_download_model input.toml`` を一度実行してください。
 
   - 学習を行う場合: MACEのinputファイル ``input.yaml`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
+    ``abics_train`` は出力された ``<name>.model`` をサンプリングに使います。 ``swa: true`` の場合は第2段階のモデル ``<name>_stagetwo.model`` を使います。
 
 Orb
 ***

@@ -138,17 +138,22 @@ class MaceTrainer(TrainerBase):
         model = _model_path(train_dir, self.train_exe)
         os.rename(Path(self.generate_outputdir) / "structure.xyz", train_dir / "structure.xyz")
 
+        # With swa, MACE also exports the stage-two model, which is its final result.
+        exports = (model.with_name(model.stem + "_stagetwo.model"), model)
         # A template or a shared export directory may already contain a model.
-        previous = _model_stamp(model)
+        previous = [_model_stamp(path) for path in exports]
         with (train_dir / "stdout").open("w") as fi:
             subprocess.run(
                 self.train_exe, cwd=train_dir, stdout=fi, stderr=subprocess.STDOUT, check=True
             )
-        stamp = _model_stamp(model)
-        if stamp is None or stamp == previous:
+        for model_path, old in zip(exports, previous):
+            stamp = _model_stamp(model_path)
+            if stamp is not None and stamp != old:
+                break
+        else:
             raise RuntimeError(f"MACE did not produce a new, nonempty model at {model}")
         self.train_dir = train_dir
-        self.model_path = model
+        self.model_path = model_path
         self.model_stamp = stamp
         self.is_trained = True
 
