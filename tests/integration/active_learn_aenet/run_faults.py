@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
 Fault-injection test of the integrated ``abics_mlref`` and the ``abics_al``
-driver (requires libEnsemble; run through ``run_faults.sh`` in this
-directory).
+driver. Run ``run_faults.sh`` here for the default CPU suite (requires
+libEnsemble).
 
-The reference solver is ``mock_faulty.py``, which fails, hangs or sleeps
+The default reference solver is ``mock_faulty.py``, which fails, hangs or sleeps
 as told by ``faults.json``; the driver and its stages are real processes.
 Each scenario starts from a clean directory and checks the files that the
 programs leave behind (``abics_mlref.done`` markers with their attempt
@@ -20,14 +20,16 @@ exit status:
    rerun does not repeat the finished runs;
 5. the driver killed (SIGTERM) during the reference-data step leaves no
    lock and no processes, and the rerun keeps the finished runs;
-6. the driver killed during sampling: restart with and without the explicit
-   override for a recently modified ``MC<n>``;
+6. prompt SIGTERM handling during sampling after a mock reference step,
+   then restart with and without the override for a recently modified ``MC<n>``;
 7. the wall time: no progress is an error without resubmission; a stop
    after a finished stage exits with status 2 and runs ``resubmit_command``;
 8. ``ALloop.progress`` and the directories disagree: the driver refuses;
 9. the driver killed with SIGKILL during sampling: the sampling stage
    survives, the rerun refuses while it runs (``al_driver/stage.pid``) and
-   continues once it has ended.
+   continues once it has ended;
+10. opt-in GPU test: the same SIGTERM check after SevenNet-Omni with
+    TorchSim and FlashTP. Run explicitly with ``python run_faults.py 10``.
 """
 
 import contextlib
@@ -434,24 +436,49 @@ def scenario_driver_killed_in_mlref(tomlfile):
     check_outputs(tomlfile, 2)
 
 
+def interrupt_sampling(tomlfile, logname):
+    """Time the driver's response separately from MPI teardown."""
+    snapshots = [f"MC0/{rank}/structure_norel.2.vasp" for rank in range(NREPLICAS)]
+    sampling = f"abics_sampling .*{re.escape(os.path.abspath(tomlfile))}"
+    with background(["abics_al", tomlfile], logname) as proc:
+        wait_until(lambda: proc.poll() is not None or all(os.path.isfile(p) for p in snapshots),
+                   300, "all replicas have written samples")
+        check(proc.poll() is None, f"abics_al ended before sampling. See {proc.logfile} and al_driver/ for details.")
+        check(progress() == ["AL0", "train"], f"ALloop.progress = {progress()} before SIGTERM")
+        # A library that sets SA_RESTART can leave the driver blocked in waitpid
+        # until sampling finishes. Keep stage_timeout disabled to exercise that wait.
+        with open(proc.logfile) as log:
+            log.seek(0, os.SEEK_END)
+            start = time.monotonic()
+            proc.send_signal(signal.SIGTERM)
+            messages = ""
+            while time.monotonic() - start < 5:
+                messages += log.read()
+                if "terminating the stage" in messages:
+                    break
+                time.sleep(0.02)
+            elapsed = time.monotonic() - start
+        # Let the driver reap its launcher even if it missed the deadline.
+        output = finish(proc, expect=1, timeout=120)
+        check("terminating the stage" in messages, "the driver did not start stopping sampling within 5 s of SIGTERM")
+        print(f"  SIGTERM to shutdown request: {elapsed:.3f} s")
+        check("interrupted by SIGTERM" in output, "the interruption of the sampling stage was not reported")
+        wait_for_group_exit(proc, 60, "the killed abics_al")
+        check(not processes(sampling), "abics_sampling is still alive")
+    check(not os.path.exists("al_driver/stage.pid"), "the sampling stage record was left behind")
+    check(not os.path.exists("al_driver/abics_al.lock"), "the driver lock was left behind")
+    check(progress() == ["AL0", "train"], f"ALloop.progress = {progress()} after the kill")
+    check(os.path.isdir("MC0"), "MC0 disappeared")
+    return output
+
+
 def scenario_driver_killed_in_sampling():
     banner("6. the driver killed during sampling")
     cleanup()
     set_faults()
     tomlfile = write_input("sampling", nsteps=640)
-    with background(["abics_al", tomlfile], "s6_driver_killed") as proc:
-        wait_until(lambda: os.path.isdir("MC0") or proc.poll() is not None, 300, "MC0 is created")
-        check(proc.poll() is None, "abics_al ended before it could be killed")
-        check(progress() == ["AL0", "train"], f"ALloop.progress = {progress()} when MC0 appeared")
-        proc.send_signal(signal.SIGTERM)
-        output = finish(proc, expect=1, timeout=120)
-        check("interrupted by SIGTERM" in output and "terminating the stage" in output,
-              "the interruption of the sampling stage was not reported")
-        check("120 s" in output and "--force-sampling-restart" in output, "missing sampling restart advice")
-        wait_for_group_exit(proc, 60, "the killed abics_al")
-        check(not processes("abics_sampling"), "abics_sampling is still alive")
-    check(progress() == ["AL0", "train"], f"ALloop.progress = {progress()} after the kill")
-    check(os.path.isdir("MC0"), "MC0 disappeared")
+    output = interrupt_sampling(tomlfile, "s6_driver_killed")
+    check("120 s" in output and "--force-sampling-restart" in output, "missing sampling restart advice")
 
     banner("6b. the rerun refuses while MC0 looks alive")
     output = run(["abics_al", tomlfile], expect=1, logname="s6_driver_refuses")
@@ -467,7 +494,8 @@ def scenario_driver_killed_in_sampling():
         output = finish(proc, expect=1, timeout=120)
         check("Skipping the inactivity check for MC0" in output, "the override was not reported")
         wait_for_group_exit(proc, 60, "the interrupted restart")
-        check(not processes("abics_sampling"), "abics_sampling is still alive")
+        sampling = f"abics_sampling .*{re.escape(os.path.abspath(tomlfile))}"
+        check(not processes(sampling), "abics_sampling is still alive")
     output = run(["abics_al", tomlfile], expect=1, logname="s6_refuses_again")
     check("a sampling run may still be active" in output, "the override persisted across restarts")
 
@@ -480,6 +508,27 @@ def scenario_driver_killed_in_sampling():
     check(progress() == ["AL0", "train", "MC0", "AL1", "train", "MC1"], f"ALloop.progress = {progress()}")
     check_outputs(tomlfile, 2)
     print(f"  interrupted sampling kept in {moved}")
+
+
+def scenario_gpu_sigterm():
+    banner("10. SIGTERM during sampling after a GPU reference step")
+    cleanup()
+    params = toml.load(BASE_TOML)
+    params["mlref"] = dict(
+        exec_mode="integrated", nreplicas=NREPLICAS, ndata=5, seed=12345,
+        batch=dict(backend="torchsim", size=8),
+        solver=dict(type="sevennet", pretrained="7net-omni", modal="mpa", device="cuda",
+                    accelerator="flash", perturb=0.01, relax=True, relax_cell=True,
+                    relaxation_stages=[dict(optimizer="FIRE", fmax=0.2, max_steps=200),
+                                       dict(optimizer="BFGS", fmax=0.04, max_steps=1000)]),
+    )
+    params["sampling"]["nsteps"] = 640
+    tomlfile = "faults_gpu.toml"
+    with open(tomlfile, "w") as f:
+        toml.dump(params, f)
+    interrupt_sampling(tomlfile, "s10_gpu")
+    with open("AL0/batch.json") as f:
+        check(json.load(f)["max_systems"] > 1, "the GPU reference did not batch structures")
 
 
 def scenario_walltime():
@@ -571,7 +620,7 @@ def scenario_driver_sigkilled_in_sampling():
 
 
 def main():
-    """``run_faults.py [scenario ...]``: all scenarios, or only the numbered ones (1-9)."""
+    """``run_faults.py [scenario ...]``: scenarios 1-9 by default, 10 only on request."""
     os.chdir(HERE)
     shutil.rmtree(LOG_DIR, ignore_errors=True)
     os.makedirs(LOG_DIR)
@@ -603,6 +652,8 @@ def main():
                 scenario_inconsistent_state(last)
             elif number == 9:
                 scenario_driver_sigkilled_in_sampling()
+            elif number == 10:
+                scenario_gpu_sigterm()
             else:
                 raise Failure(f"unknown scenario {number}")
     except Failure as e:
@@ -610,7 +661,8 @@ def main():
         sys.exit(1)
     cleanup(reference=True)
     for path in glob.glob("faults_*.toml") + [FAULTS_JSON]:
-        os.remove(path)
+        if os.path.exists(path):
+            os.remove(path)
     shutil.rmtree(LOG_DIR, ignore_errors=True)
     print(f"\nFAULT TEST OK: scenarios {selected} in {time.time() - t0:.0f} s")
 
