@@ -93,6 +93,8 @@ jobs:
                            sh ./install_aenet.sh
                            sh ./run.sh ;;
         ActiveLearnAenetIntegrated ) python -m pip install libensemble
+                           python -m unittest tests.test_activelearn_integrated
+                           timeout 180s python -m tests.integration.openmx.test_integrated_launcher
                            cd tests/integration/active_learn_aenet
                            sh ./install_aenet.sh
                            sh ./run_integrated.sh

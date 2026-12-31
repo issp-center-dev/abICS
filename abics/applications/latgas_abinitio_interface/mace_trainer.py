@@ -19,12 +19,13 @@
 
 from __future__ import annotations
 
+import argparse
 import os
-import pathlib
 import shlex
 import shutil
 import subprocess
 import time
+from pathlib import Path
 from typing import Dict, Sequence
 
 import yaml
@@ -34,6 +35,31 @@ from pymatgen.core import Structure
 from abics.applications.latgas_abinitio_interface.base_trainer import TrainerBase
 from abics.util import expand_cmd_path
 from .util import read_training_xsf as xsf_to_ase, write_training_xsf
+
+
+def _model_path(train_dir, command):
+    """Resolve the regular MACE export, including command-line overrides."""
+    with (train_dir / "input.yaml").open() as stream:
+        config = yaml.safe_load(stream) or {}
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False, exit_on_error=False)
+    for key in ("name", "model_dir", "work_dir"):
+        parser.add_argument("--" + key, default=config.get(key))
+    args, _ = parser.parse_known_args(command[1:])
+    if not args.name:
+        raise ValueError("MACE training requires a model name")
+    # An explicit model_dir is relative to the process cwd, not to work_dir.
+    directory = args.model_dir if args.model_dir is not None else args.work_dir
+    return train_dir / (directory or ".") / f"{args.name}.model"
+
+
+def _model_stamp(path):
+    """Identify a nonempty export without loading a potentially large model."""
+    if not path.is_file():
+        return None
+    stat = path.stat()
+    if stat.st_size:
+        return stat.st_ino, stat.st_size, stat.st_mtime_ns
+    return None
 
 
 class MaceTrainer(TrainerBase):
@@ -101,36 +127,40 @@ class MaceTrainer(TrainerBase):
         if not self.is_prepared:
             raise RuntimeError(f"{self.generate_outputdir}")
 
-    def train(self, train_dir = "train"):
+    def train(self, train_dir="train"):
+        self.is_trained = False
         if not self.is_prepared:
             raise RuntimeError("you have to prepare the trainer before training!")
-        if os.path.exists(train_dir):
+        train_dir = Path(train_dir).absolute()
+        if train_dir.exists():
             shutil.rmtree(train_dir)
         shutil.copytree(self.train_inputdir, train_dir)
-        os.chdir(train_dir)
+        model = _model_path(train_dir, self.train_exe)
+        os.rename(Path(self.generate_outputdir) / "structure.xyz", train_dir / "structure.xyz")
 
-        os.rename(
-            os.path.join(self.generate_outputdir, "structure.xyz"),
-            os.path.join(os.getcwd(), "structure.xyz"),
-        )
-
-        with open(os.path.join(os.getcwd(), "stdout"), "w") as fi:
+        # A template or a shared export directory may already contain a model.
+        previous = _model_stamp(model)
+        with (train_dir / "stdout").open("w") as fi:
             subprocess.run(
-                self.train_exe, stdout=fi, stderr=subprocess.STDOUT, check=True
+                self.train_exe, cwd=train_dir, stdout=fi, stderr=subprocess.STDOUT, check=True
             )
-        os.chdir(pathlib.Path(os.getcwd()).parent)
+        stamp = _model_stamp(model)
+        if stamp is None or stamp == previous:
+            raise RuntimeError(f"MACE did not produce a new, nonempty model at {model}")
+        self.train_dir = train_dir
+        self.model_path = model
+        self.model_stamp = stamp
         self.is_trained = True
 
-    def new_baseinput(self, baseinput_dir, train_dir = "train"):
+    def new_baseinput(self, baseinput_dir, train_dir="train"):
         if not self.is_trained:
             raise RuntimeError("you have to train before getting results!")
+        if Path(train_dir).resolve() != self.train_dir.resolve():
+            raise ValueError(f"Expected the MACE training directory {self.train_dir}")
+        if _model_stamp(self.model_path) != self.model_stamp:
+            raise RuntimeError(f"MACE model missing or changed since training: {self.model_path}")
 
-        baseinput = str(pathlib.Path(baseinput_dir).resolve())
-        os.makedirs(baseinput, exist_ok=True)
-        shutil.copy(os.path.join(train_dir,"input.yaml"),baseinput)
-        os.chdir(train_dir)
-        with open("input.yaml", "r") as yml:
-            yaml_dic = yaml.safe_load(yml)
-        runname = yaml_dic["name"]
-        shutil.copy("{}.model".format(runname),os.path.join(baseinput,"deployed.model"))
-        os.chdir(pathlib.Path(os.getcwd()).parent)
+        baseinput = Path(baseinput_dir)
+        baseinput.mkdir(parents=True, exist_ok=True)
+        shutil.copy(self.model_path, baseinput / "deployed.model")
+        shutil.copy(self.train_dir / "input.yaml", baseinput)

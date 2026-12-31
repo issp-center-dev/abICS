@@ -51,7 +51,7 @@ import shutil
 import sys
 import time
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -64,6 +64,7 @@ from abics.applications.latgas_abinitio_interface.base_solver import create_solv
 from abics.applications.latgas_abinitio_interface.defect import DFTConfigParams, defect_config
 from .params import ALParams, DFTParams, TrainerParams, native_reference, reference_batch_size
 from abics.mlref import RefParams
+from .run_paths import relative_to
 
 logger = logging.getLogger("main")
 
@@ -198,13 +199,16 @@ Launcher = Callable[[str, int], str]
 ``status`` is ``"ok"`` or a description of the failure."""
 
 
-def try_parse(solver_output, stage_dir: str) -> Optional[Tuple[float, Structure]]:
+def try_parse(solver_output, stage_dir: str, solver_input=None) -> Optional[Tuple[float, Structure]]:
     """Energy and structure of a finished solver run, or ``None`` if it cannot be parsed.
 
     Some solver parsers call ``exit()`` on a missing output, so ``SystemExit``
     is caught as well.
     """
     try:
+        validate = getattr(solver_input, "validate_run", None)
+        if validate is not None:
+            validate(stage_dir)
         energy, st = solver_output.get_results(stage_dir)
     except (Exception, SystemExit):  # any parse error means "not finished"
         return None
@@ -213,7 +217,7 @@ def try_parse(solver_output, stage_dir: str) -> Optional[Tuple[float, Structure]
     return float(energy), st
 
 
-def parse_with_wait(solver_output, stage_dir: str, output_wait: float) -> Optional[Tuple[float, Structure]]:
+def parse_with_wait(solver_output, stage_dir: str, output_wait: float, solver_input=None) -> Optional[Tuple[float, Structure]]:
     """Parse the output, re-trying for ``output_wait`` seconds.
 
     On a shared file system the files written by the solver's node may
@@ -221,7 +225,7 @@ def parse_with_wait(solver_output, stage_dir: str, output_wait: float) -> Option
     """
     deadline = time.time() + output_wait
     while True:
-        parsed = try_parse(solver_output, stage_dir)
+        parsed = try_parse(solver_output, stage_dir, solver_input)
         if parsed is not None or time.time() >= deadline:
             return parsed
         time.sleep(min(1.0, max(0.1, deadline - time.time())))
@@ -266,7 +270,7 @@ def run_task_stages(
         solver_input.from_directory(alparams.base_input_dir[stage])
         if stage > 0 and not os.path.isdir(sdir):
             al.write_next_stage_input(solver_input, structure, task.input_dir, stage)
-        parsed = try_parse(solver_output, sdir) if stage_done(sdir) else None
+        parsed = try_parse(solver_output, sdir, solver_input) if stage_done(sdir) else None
         if parsed is None and stage_done(sdir):
             os.remove(os.path.join(sdir, DONE_MARKER))  # marker without readable output: rerun
         status = "ok"
@@ -274,9 +278,12 @@ def run_task_stages(
         while parsed is None and attempt <= retries:
             attempt += 1
             attempts += 1
+            prepare = getattr(solver_input, "prepare_run", None)
+            if prepare is not None:
+                prepare(sdir)
             status = launch(sdir, attempt)
             if status == "ok":
-                parsed = parse_with_wait(solver_output, sdir, output_wait)
+                parsed = parse_with_wait(solver_output, sdir, output_wait, solver_input)
                 if parsed is None:
                     status = "output could not be parsed"
                 else:
@@ -405,25 +412,29 @@ def run_reference_task(H, persis_info, sim_specs, libE_info):
                 )
                 shutil.rmtree(run_dir, ignore_errors=True)
                 shutil.copytree(stage_dir, run_dir)
-            args = solver.input.cl_args(ip.nprocs, ip.nthreads, run_dir)
+            args = [relative_to(str(a), run_dir, include_directory=False)
+                    for a in solver.input.cl_args(ip.nprocs, ip.nthreads, run_dir)]
+            execution_directory = getattr(solver.input, "execution_directory", None)
             status = "ok"
             try:
                 os.chdir(run_dir)
-                libe_task = exctr.submit(
-                    app_name=SOLVER_APP,
-                    num_procs=ip.nprocs,
-                    app_args=" ".join(str(a) for a in args),
-                    stdout=os.path.join(run_dir, "stdout"),
-                    stderr=os.path.join(run_dir, "stderr"),
-                    wait_on_start=True,
-                )
-                try:
-                    libe_task.wait(timeout=ip.timeout if ip.timeout > 0 else None)
-                    if not libe_task.success:
-                        status = f"solver exited with status {libe_task.errcode}"
-                except TimeoutExpired:
-                    libe_task.kill()
-                    status = f"timeout after {ip.timeout} s"
+                with (execution_directory(run_dir) if execution_directory is not None
+                      else nullcontext()):
+                    libe_task = exctr.submit(
+                        app_name=SOLVER_APP,
+                        num_procs=ip.nprocs,
+                        app_args=" ".join(str(a) for a in args),
+                        stdout=os.path.join(run_dir, "stdout"),
+                        stderr=os.path.join(run_dir, "stderr"),
+                        wait_on_start=True,
+                    )
+                    try:
+                        libe_task.wait(timeout=ip.timeout if ip.timeout > 0 else None)
+                        if not libe_task.success:
+                            status = f"solver exited with status {libe_task.errcode}"
+                    except TimeoutExpired:
+                        libe_task.kill()
+                        status = f"timeout after {ip.timeout} s"
             finally:
                 os.chdir(rootdir)
                 if ip.scratch_dir:
