@@ -206,6 +206,103 @@ class TestRunTaskStages(unittest.TestCase):
         self.assertEqual(attempts, 2)
 
 
+    def rerun_first_stage(self, tmpdir, interrupt=None):
+        """Finish two stages, lose the first output, and run again with a changed geometry.
+
+        ``interrupt`` stops the rerun once: ``"launch"`` while the first stage
+        runs, ``"between"`` after it has finished and before the second starts.
+        Returns the launched stages, the coordinate the second stage started
+        from, and the result of the completed rerun.
+        """
+        task = make_task(tmpdir)
+        stage0, stage1 = (os.path.join(task.input_dir, f"baseinput{i}") for i in range(2))
+        launched = []
+        seen = []
+        moved = [False]
+
+        def launch(run_dir, attempt):
+            name = os.path.basename(run_dir)
+            launched.append(name)
+            path = os.path.join(run_dir, "structure.vasp")
+            st = Structure.from_file(path)
+            if name == "baseinput0":
+                if interrupt == "launch" and launched.count(name) == 1 and moved[0]:
+                    raise KeyboardInterrupt
+                if moved[0]:
+                    st.translate_sites([1], [0.1, 0, 0])
+                    st.to(fmt="POSCAR", filename=path)
+                energy = -6.0 if moved[0] else -4.0
+            else:
+                seen.append(st.frac_coords[1][0])
+                energy = -7.0 if moved[0] else -5.0
+            with open(os.path.join(run_dir, "energy.dat"), "w") as f:
+                f.write(f"{energy}\n")
+            return "ok"
+
+        run = lambda: ai.run_task_stages(task, FakeSolver(), alparams(2), 0, launch)
+        self.assertEqual(run()[:2], ("ok", -5.0))
+        os.remove(os.path.join(stage0, "energy.dat"))
+        launched.clear()
+        seen.clear()
+        moved[0] = True
+        if interrupt == "launch":
+            with self.assertRaises(KeyboardInterrupt):
+                run()
+        elif interrupt == "between":
+            with unittest.mock.patch.object(
+                al, "write_next_stage_input", side_effect=KeyboardInterrupt
+            ), self.assertRaises(KeyboardInterrupt):
+                run()
+            self.assertTrue(ai.stage_done(stage0))
+        if interrupt:
+            # nothing that looks like a finished second stage survives the interruption
+            self.assertFalse(ai.stage_done(stage1))
+            self.assertFalse(os.path.exists(os.path.join(stage1, "energy.dat")))
+        status, energy, structure, _ = run()
+        self.assertEqual(os.listdir(task.input_dir).count("baseinput1" + ai.OBSOLETE_SUFFIX), 0)
+        return launched, seen, (status, energy, structure.frac_coords[1][0])
+
+    def test_rerun_of_a_stage_replaces_the_later_stages(self):
+        for interrupt, expected in (
+            (None, ["baseinput0", "baseinput1"]),
+            ("launch", ["baseinput0", "baseinput0", "baseinput1"]),
+            ("between", ["baseinput0", "baseinput1"]),
+        ):
+            with self.subTest(interrupt=interrupt), tempfile.TemporaryDirectory() as tmpdir:
+                launched, seen, (status, energy, coordinate) = self.rerun_first_stage(tmpdir, interrupt)
+                self.assertEqual(launched, expected)
+                # the second stage started from the new geometry and its new result is returned
+                np.testing.assert_allclose(seen, [0.6])
+                self.assertEqual((status, energy), ("ok", -7.0))
+                self.assertAlmostEqual(coordinate, 0.6)
+
+    def test_unmarked_later_stage_gets_its_input_again(self):
+        # a second-stage directory without a marker may hold an input of any origin
+        def launch(run_dir, attempt):
+            st = Structure.from_file(os.path.join(run_dir, "structure.vasp"))
+            seen.append(st.frac_coords[1][0])
+            with open(os.path.join(run_dir, "energy.dat"), "w") as f:
+                f.write("-1.0\n")
+            return "ok"
+
+        seen = []
+        with tempfile.TemporaryDirectory() as tmpdir:
+            task = make_task(tmpdir)
+            stage0 = os.path.join(task.input_dir, "baseinput0")
+            with open(os.path.join(stage0, "energy.dat"), "w") as f:
+                f.write("-3.0\n")
+            ai.mark_stage_done(stage0, 1)
+            stage1 = os.path.join(task.input_dir, "baseinput1")
+            os.makedirs(stage1)
+            other = Structure(Lattice.cubic(4.0), ["Al", "Mg"], [[0, 0, 0], [0.25, 0.5, 0.5]])
+            other.to(fmt="POSCAR", filename=os.path.join(stage1, "structure.vasp"))
+            with open(os.path.join(stage1, "kept"), "w"):
+                pass
+            status = ai.run_task_stages(task, FakeSolver(), alparams(2), 0, launch)[0]
+            self.assertTrue(os.path.exists(os.path.join(stage1, "kept")))
+        self.assertEqual(status, "ok")
+        np.testing.assert_allclose(seen, [0.5])
+
     def test_openmx_named_stages_and_resume(self):
         from pathlib import Path
         from abics.applications.latgas_abinitio_interface.openmx import OpenMXSolver
@@ -539,9 +636,11 @@ class TestRunReferenceTask(unittest.TestCase):
                         name = kwargs["app_args"].split()[0]
                         test.assertIn(name, ("Al.dat", "Second.dat"))
                         test.assertEqual(kwargs["app_args"], name + " -nt 1")
-                        test.assertEqual(OpenMXInputFile(run / name)["System.CurrrentDirectory"],
-                                         [str(run) + os.sep])
-                        test.assertEqual(run.parent == scratch_root, scratch)
+                        # the temporary directory may be reached through a symlink (macOS)
+                        (current,) = OpenMXInputFile(run / name)["System.CurrrentDirectory"]
+                        test.assertTrue(current.endswith(os.sep))
+                        test.assertEqual(Path(current).resolve(), run.resolve())
+                        test.assertEqual(run.parent == scratch_root.resolve(), scratch)
                         stem = Path(name).stem
                         for suffix in (".out", ".dat#", ".xyz"):
                             test.assertFalse((run / (stem + suffix)).exists())
