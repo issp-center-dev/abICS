@@ -216,7 +216,10 @@ MACE
 
 - URL : https://github.com/ACEsuit/mace
 
-- Checked with MACE 0.3.8. Sampling with a pretrained model has also been checked with mace-torch 0.3.17.
+- Use ``mace-torch==0.3.17`` for the tutorial. We tested sampling with a
+  pretrained model, training from scratch, and fine-tuning with this version.
+  Version 0.3.14 does not support the tutorial's ``E0s: estimated`` setting
+  for fine-tuning.
 
 - Requires ``torch<2.16`` (MACE does not work with torch 2.16 or later).
 

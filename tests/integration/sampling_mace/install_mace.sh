@@ -11,4 +11,4 @@ echo
 
 # torch 2.16 removed torch.jit.script, which e3nn (a mace-torch dependency) still calls
 # at import time; keep torch below 2.16 until upstream catches up.
-python3 -m pip install "torch<2.16" mace-torch
+python3 -m pip install "torch<2.16" mace-torch==0.3.17
