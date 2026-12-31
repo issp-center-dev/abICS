@@ -221,5 +221,5 @@ SevenNet-Omniの参照値（いずれもセルあたりのeV）、サンプル�
 | GPUの確認結果が`False` | conda環境を有効にし、GPUを確保したジョブ内で確認します。 |
 | SevenNet-Omniの重みが見つからない | `abics_download_model input.toml`が表示したパスを計算ノードから読めるか確認します。 |
 | GPUメモリ不足 | 他のジョブのGPU使用状況を確認します。CPUを使う場合は新しいコピーの`[mlref.solver]`で`device = "cpu"`に変更します。 |
-| 緩和や訓練に失敗 | 最新の`al_driver/abics_al_*.log`と該当する`al_driver/train_*.log`を読み、ænetの3つのパスを確認します。 |
+| 緩和や訓練に失敗 | 緩和は`al_driver/mlref_*.log`、訓練は`al_driver/train_*.log`を読み、ænetの3つのパスを確認します。 |
 | MPIのスロット不足 | 8タスクを確保し、[Slurmの設定](docs/reference.ja.md#slurm)を確認します。 |

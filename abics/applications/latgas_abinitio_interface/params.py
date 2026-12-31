@@ -26,7 +26,7 @@ MLIP_SOLVERS = ("sevennet", "mace", "chgnet", "orb")
 
 
 def native_reference(mlref):
-    """Whether the reference solver runs in-process with a single MLIP."""
+    """Whether the reference step uses a native MLIP calculator."""
     return mlref.get("solver", {}).get("type", "").lower() in MLIP_SOLVERS
 
 

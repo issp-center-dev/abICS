@@ -34,6 +34,7 @@ the working directory.  The per-configuration work is done by
 
 from typing import MutableMapping
 
+import argparse
 import sys
 import os
 import datetime
@@ -405,10 +406,24 @@ def main():
     now = datetime.datetime.now()
 
     import toml
-    tomlfile = sys.argv[1] if len(sys.argv) > 1 else "input.toml"
+    parser = argparse.ArgumentParser(description="Run an active-learning reference step.")
+    parser.add_argument("tomlfile", nargs="?", default="input.toml")
+    parser.add_argument("--driver-step", type=int, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    tomlfile = args.tomlfile
     params_root = toml.load(tomlfile)
 
     log_params = dict(params_root.get("log", {}))
+    if args.driver_step is not None:
+        # abics_al captures this process's output in its own per-step log.
+        from abics.applications.latgas_abinitio_interface.activelearn_integrated import (
+            newest_mc_index as integrated_mc_index,
+        )
+
+        if not native_reference(params_root["mlref"]) or integrated_mc_index(os.getcwd()) != args.driver_step:
+            sys.exit(f"Expected a native MLIP reference step AL{args.driver_step}. Check the input and MC directories.")
+        params_root["mlref"]["exec_mode"] = "integrated"
+        log_params = {"console": "serial"}
     if params_root.get("mlref", {}).get("exec_mode", "staged") == "integrated":
         # the integrated mode is a single non-MPI process: the default logger
         # setup would initialize MPI (singleton) before the solver runs are

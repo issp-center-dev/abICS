@@ -8,7 +8,10 @@ Settings of ``abics_al``, which runs the whole active-learning loop as one progr
 ``abics_train`` (training) and ``abics_sampling`` (Monte Carlo) in the order
 ``AL0 -> train -> MC0 -> AL1 -> ...`` until ``max_iterations`` Monte Carlo runs exist.
 Run ``abics_al`` **as a single process, without mpiexec or srun**. It sets
-``[mlref] exec_mode = "integrated"`` and runs SevenNet, MACE, CHGNet or Orb in process.
+``[mlref] exec_mode = "integrated"`` automatically. For SevenNet, MACE, CHGNet and Orb,
+the driver starts one child process per reference step, including the optional final evaluation.
+The child loads the model once and exits after collecting the results. This releases the GPU
+before training or sampling, including on systems with exclusive-process GPUs.
 Only external reference solvers require libEnsemble (``pip install libensemble``),
 ``path`` and ``run_scheme = "subprocess"`` in ``[mlref.solver]``.
 The driver launches training and sampling with ``train_command`` and ``sampling_command``.
@@ -29,7 +32,7 @@ On SIGTERM (e.g. the scheduler's time limit) ``abics_al`` stops the running stag
 If a lock is left behind (e.g. after SIGKILL), a rerun on the same host checks whether the process is alive
 (and is an ``abics_al``) and removes a stale lock; on another host this cannot be checked, so make sure that
 job has ended and remove the file by hand.
-The training and sampling child processes are started in a process group of their own, which holds the command
+Each child process starts in its own process group, which holds the command
 and, for MPI, the ``mpiexec`` / ``srun`` launcher; it is recorded in ``al_driver/stage.pid`` while the stage runs.
 When the driver died without being able to stop the stage (e.g. SIGKILL), a rerun on the same host stops with an
 error while that group is still alive (the message gives the ``kill`` command; wait for the stage to end or stop
@@ -143,7 +146,7 @@ Key words
 
   **Format :** float (seconds, default: 30)
 
-  **Description :** Maximum time to wait, after a training or sampling child process exited, for the
+  **Description :** Maximum time to wait, after a child process exits, for the
   ``ALloop.progress`` it wrote to become visible (delay of shared file systems).
 
 - ``resubmit_command``
@@ -167,7 +170,8 @@ Output
 
 - ``al_summary.dat``: the error statistics over all replicas of every step from ``AL1`` on (number of configurations,
   RMSE, MAE, largest error), collected from ``AL<n>/convergence.dat``; use it to decide whether to continue the loop.
-- ``al_driver/``: the output of the training and sampling child processes (``train_<n>.log``, ``sampling_<n>.log``,
+- ``al_driver/``: the output of native reference, training and sampling steps
+  (``mlref_<n>.log``, ``train_<n>.log``, ``sampling_<n>.log``,
   appended on reruns), the process group of the running stage (``stage.pid``, removed when the stage ends),
   the stage durations (``durations.json``), interrupted sampling runs that were moved aside
   (``MC<n>.interrupted-<timestamp>``), the driver's own log (``abics_al_<timestamp>.log``; the driver does not

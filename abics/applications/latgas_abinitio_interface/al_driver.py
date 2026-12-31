@@ -21,10 +21,10 @@ One non-MPI process runs the whole active-learning loop::
 
     AL0 (abics_mlref, integrated) -> train -> MC0 -> AL1 -> train -> MC1 -> ...
 
-until ``[al] max_iterations`` Monte Carlo runs exist.  The reference-data
-step runs in this process with a native MLIP or through libEnsemble
-(:func:`~abics.applications.latgas_abinitio_interface.activelearn_integrated.run_integrated_step`);
-training and sampling are started as child processes with the commands
+until ``[al] max_iterations`` Monte Carlo runs exist.  Each native MLIP reference
+step runs in a child process so that its GPU context ends with the step.
+External reference solvers use libEnsemble in the driver.
+Training and sampling are started as child processes with the commands
 given in the ``[al]`` section, so that the MPI launcher of the machine
 (``mpiexec``, ``srun``, ...) can be used.
 
@@ -59,6 +59,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -70,7 +71,6 @@ from .params import native_reference, reference_batch_size
 from abics.applications.latgas_abinitio_interface import activelearn as al
 from abics.applications.latgas_abinitio_interface.activelearn_integrated import (
     IntegratedStepError,
-    ReferenceRestartError,
     launched_by_mpi,
     newest_mc_index,
     require_libensemble,
@@ -415,7 +415,7 @@ STAGE_FILE = "stage.pid"
 
 
 class StageRecord:
-    """``al_driver/stage.pid``: the process group of the training or sampling stage that is running.
+    """``al_driver/stage.pid``: the process group of the running child stage.
 
     The stage command is started in a session of its own, so its process
     group holds the command and, for an MPI launcher, the launcher process;
@@ -646,15 +646,35 @@ def sampling_nprocs(params_root: dict) -> Tuple[int, int]:
     return nreplicas, nreplicas * nensemble
 
 
-def run_mlref(params_root: dict, n: int) -> None:
+def run_mlref(params: DriverParams, params_root: dict, tomlfile: str, n: int, driver_dir: str, rootdir: str) -> None:
     logger.info(f"=== AL{n}: reference calculations (integrated abics_mlref) ===")
-    params = dict(params_root)
-    params["mlref"] = dict(params_root["mlref"])
-    params["mlref"]["exec_mode"] = "integrated"
+    if native_reference(params_root["mlref"]):
+        # Only the child may initialize CUDA. The next stage can then claim an
+        # exclusive-process GPU even when the driver runs for many iterations.
+        args = [sys.executable, "-m", "abics.scripts.activelearn", "--driver-step", str(n), tomlfile]
+        logfile = os.path.join(driver_dir, f"mlref_{n}.log")
+        offset = os.path.getsize(logfile) if os.path.isfile(logfile) else 0
+        # stage_timeout applies to training and sampling only.
+        rc = run_child(args, logfile, 0, StageRecord(driver_dir), "mlref")
+        if rc != 0:
+            # Show the current error (including restart guidance) without replaying
+            # previous attempts or a potentially large solver log.
+            with open(logfile, "rb") as f:
+                f.seek(max(offset, os.fstat(f.fileno()).st_size - 8192))
+                details = f.read().decode(errors="replace").strip()
+            # Keep the child's actionable error (including multi-line restart messages).
+            _, marker, message = details.partition("activelearn ERROR ")
+            if marker:
+                raise DriverError(message)
+            raise DriverError(f"AL{n}: reference calculation failed (exit status {rc}), see {logfile}\n{details}")
+        if not wait_for_progress(rootdir, f"AL{n}", params.progress_wait):
+            raise DriverError(f"abics_mlref ended but ALloop.progress does not record AL{n}, see {logfile}")
+        return
+
+    integrated = dict(params_root)
+    integrated["mlref"] = dict(params_root["mlref"], exec_mode="integrated")
     try:
-        step = run_integrated_step(params)
-    except ReferenceRestartError as e:
-        raise DriverError(str(e)) from e
+        step = run_integrated_step(integrated)
     except IntegratedStepError as e:
         raise DriverError(f"AL{n}: the reference-data step failed") from e
     if step != n:
@@ -989,7 +1009,7 @@ def _run_loop(params, params_root, tomlfile, rootdir, driver_dir, clock) -> str:
             if action == "evaluate":
                 logger.info(f"-The target is met: evaluating the current model (used in MC{n - 1}) with one more "
                             f"reference-data step, AL{n}, without training on it")
-            run_mlref(params_root, n)
+            run_mlref(params, params_root, tomlfile, n, driver_dir, rootdir)
             if n > 0:
                 for line in write_summary(rootdir):
                     if not line.startswith("#"):

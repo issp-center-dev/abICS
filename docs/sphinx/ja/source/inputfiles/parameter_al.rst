@@ -8,8 +8,11 @@
 ``abics_train``(訓練), ``abics_sampling``(モンテカルロ)を ``AL0 → train → MC0 → AL1 → ...`` の順に,
 ``max_iterations`` 回のモンテカルロ計算が揃うまで繰り返します.
 ``abics_al`` は **mpiexec / srun を付けずに 1 プロセスで** 実行してください.
-``[mlref] exec_mode = "integrated"`` に自動で設定され, SevenNet, MACE, CHGNet, Orb は
-このプロセス内で実行されます. 外部ソルバーで参照計算を行う場合のみ,
+``[mlref] exec_mode = "integrated"`` に自動で設定されます. SevenNet, MACE, CHGNet, Orb の場合,
+最終モデルの評価も含め, 参照計算のステップごとに子プロセスを 1 つ起動します.
+子プロセスはモデルを一度だけ読み込み, 結果を回収して終了します. これにより, GPU が
+排他モード (Exclusive Process) でも訓練やサンプリングの前に GPU が解放されます.
+外部ソルバーで参照計算を行う場合のみ,
 libEnsemble (``pip install libensemble``) と ``[mlref.solver]`` の ``path``,
 ``run_scheme = "subprocess"`` が必要です. 訓練とサンプリングは
 ``train_command`` と ``sampling_command`` で指定したコマンドを子プロセスとして起動します.
@@ -30,7 +33,7 @@ libEnsemble (``pip install libensemble``) と ``[mlref.solver]`` の ``path``,
 強制終了(SIGKILL)などでロックが残った場合, 同じホストで再実行すればプロセスの生死(とそのプロセスが
 ``abics_al`` であること)を確認して自動的に取り除きますが, 別のホストでは確認できないため,
 そのジョブが終わっていることを確かめて手で削除してください.
-訓練とサンプリングの子プロセスは独自のプロセスグループで起動し, 実行中はそのグループ(コマンドと, MPI の場合は
+各子プロセスは独自のプロセスグループで起動し, 実行中はそのグループ(コマンドと, MPI の場合は
 ``mpiexec`` / ``srun`` のランチャプロセス)を ``al_driver/stage.pid`` に記録します. ドライバがステージを止められずに
 死んだ(SIGKILL など)あとの再実行では, 同じホストでこのグループがまだ生きていればエラーで止まります
 (メッセージに停止用の ``kill`` コマンドを示します. 終わるのを待つか, 止めてから再実行してください).
@@ -145,7 +148,7 @@ libEnsemble (``pip install libensemble``) と ``[mlref.solver]`` の ``path``,
 
    **形式 :** float型 (秒, デフォルトは 30)
 
-   **説明 :** 訓練・サンプリングの子プロセスが終了したあと, 書き込まれた ``ALloop.progress`` が
+   **説明 :** 子プロセスが終了したあと, 書き込まれた ``ALloop.progress`` が
    見えるようになるまで待つ最大時間(共有ファイルシステムの遅延対策).
 
 -  ``resubmit_command``
@@ -169,7 +172,8 @@ libEnsemble (``pip install libensemble``) と ``[mlref.solver]`` の ``path``,
 
 - ``al_summary.dat``: 各ステップ(``AL1`` 以降)の全レプリカをまとめた誤差統計(配置数, RMSE, MAE, 最大誤差).
   ``AL<n>/convergence.dat`` から作られ, ループを続けるかの判断に使います.
-- ``al_driver/``: 訓練・サンプリングの子プロセスの出力(``train_<n>.log``, ``sampling_<n>.log``. 再実行時は追記),
+- ``al_driver/``: 参照計算 (内蔵 MLIP)・訓練・サンプリングの子プロセスの出力
+  (``mlref_<n>.log``, ``train_<n>.log``, ``sampling_<n>.log``. 再実行時は追記),
   実行中のステージのプロセスグループ(``stage.pid``. ステージの終了時に消えます),
   ステージの所要時間(``durations.json``), 途中で止まったサンプリングの退避先(``MC<n>.interrupted-<日時>``),
   ``abics_al`` 自身のログ(``abics_al_<日時>.log``. ``[log]`` の ``logfile_path`` は訓練・サンプリングが

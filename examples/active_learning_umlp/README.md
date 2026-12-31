@@ -232,5 +232,5 @@ in the detailed guide.
 | GPU check prints `False` | Activate the environment and check inside your GPU allocation. |
 | SevenNet-Omni weights missing | Check that the compute node can read the file printed by `abics_download_model input.toml`. |
 | GPU memory exhausted | Check for other GPU jobs. For a CPU run, set `device = "cpu"` in `[mlref.solver]` in a fresh copy. |
-| Relaxation or training fails | Read the latest `al_driver/abics_al_*.log` and the relevant `al_driver/train_*.log`. Check the three ænet paths. |
+| Relaxation or training fails | Check `al_driver/mlref_*.log` for relaxation errors or `al_driver/train_*.log` for training errors. Check the three ænet paths. |
 | MPI reports too few slots | Request eight tasks and check the [Slurm settings](docs/reference.md#slurm). |

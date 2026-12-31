@@ -15,6 +15,7 @@ from pymatgen.core import Structure
 
 from abics.applications.latgas_abinitio_interface import activelearn_integrated as integrated
 from abics.applications.latgas_abinitio_interface import activelearn_mlip as mlip
+from abics.applications.latgas_abinitio_interface import al_driver as driver
 from abics.applications.latgas_abinitio_interface.params import ALParams
 from abics.applications.latgas_abinitio_interface.pretrained import pretrained_models
 from abics.scripts import activelearn
@@ -238,6 +239,9 @@ class TestNativeReferences(unittest.TestCase):
         env = os.environ.copy()
         source = Path(__file__).resolve().parents[1]
         env["PYTHONPATH"] = str(source) + os.pathsep + env.get("PYTHONPATH", "")
+        Path("al_driver").mkdir()
+        stage_log = Path("al_driver/mlref_0.log")
+        stage_log.write_text("activelearn ERROR previous attempt\n")
         for script in ("activelearn", "aldriver"):
             with self.subTest(script=script):
                 result = subprocess.run(
@@ -249,9 +253,45 @@ class TestNativeReferences(unittest.TestCase):
                 output = result.stdout + result.stderr
                 self.assertEqual(output.count("Cannot resume the reference calculation"), 1)
                 self.assertNotIn("Traceback", output)
+                self.assertNotIn("previous attempt", output)
+        self.assertIn("previous attempt", stage_log.read_text())
+        self.assertIn("checkpoint has different contents", stage_log.read_text())
+        self.assertFalse(Path("al_driver/stage.pid").exists())
         log = next(Path("al_driver").glob("abics_al_*.log"))
         self.assertIn("checkpoint has different contents", log.read_text())
         self.assertFalse(Path("ALloop.progress").exists())
+
+    def test_driver_resumes_native_step_in_child_without_exec_mode(self):
+        # Completed results can be collected in a fresh interpreter without ML packages.
+        self.options.clear()
+        self.options.update(type="mace", use_pretrained=False, checkpoint="small.model")
+        self.step()
+        Path("ALloop.progress").unlink()
+        del self.root["mlref"]["exec_mode"]
+        self.root["log"] = dict(console="none", logfile_path="shared.log")
+        Path("shared.log").write_text("preserve me")
+        path = Path("custom input.toml").resolve()
+        path.write_text(toml.dumps(self.root))
+        Path("al_driver").mkdir()
+        source = Path(__file__).resolve().parents[1]
+        with patch.dict(os.environ, PYTHONPATH=str(source) + os.pathsep + os.environ.get("PYTHONPATH", "")), \
+                patch.object(driver, "run_integrated_step", side_effect=AssertionError):
+            driver.run_mlref(driver.DriverParams(), self.root, str(path), 0, "al_driver", os.getcwd())
+        self.assertEqual(Path("ALloop.progress").read_text(), "AL0\n")
+        self.assertEqual(Path("shared.log").read_text(), "preserve me")
+        self.assertNotIn("exec_mode", toml.load(path)["mlref"])
+        self.assertIn("Writing ALloop.progress", Path("al_driver/mlref_0.log").read_text())
+        self.assertFalse(Path("al_driver/stage.pid").exists())
+
+    def test_driver_checks_native_step_progress(self):
+        params = driver.DriverParams(progress_wait=0)
+        Path("al_driver").mkdir()
+        Path("ALloop.progress").write_text("AL0\ntrain\nMC0\n")
+        with patch.object(driver, "run_child", return_value=0) as child:
+            with self.assertRaisesRegex(driver.DriverError, "does not record AL1"):
+                driver.run_mlref(params, self.root, "input.toml", 1, "al_driver", os.getcwd())
+        self.assertEqual(child.call_args.args[-1], "mlref")
+        self.assertIsInstance(child.call_args.args[-2], driver.StageRecord)
 
     def test_ase_restart_checks_accelerator_version(self):
         self.options.update(device="cuda", accelerator="cueq")
