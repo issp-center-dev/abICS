@@ -2,6 +2,8 @@
 
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -155,27 +157,108 @@ class TestNativeReferences(unittest.TestCase):
         np.testing.assert_array_equal(self.seen[1].frac_coords, self.seen[2].frac_coords)
         np.testing.assert_array_equal(self.seen[1].site_properties["seldyn"], self.seen[2].site_properties["seldyn"])
 
+    def test_resume_after_moving_run_with_relative_checkpoint(self):
+        self.options.clear()
+        self.options.update(type="mace", use_pretrained=False, checkpoint="small.model")
+        self.fail_second()
+        manifest = Path("AL0/mlip.json").read_bytes()
+        Path("moved").mkdir()
+        for path in (Path("AL0"), self.checkpoint):
+            path.rename(Path("moved") / path)
+        os.chdir("moved")
+        self.assertEqual(self.step(), 0)
+        self.assertEqual(len(self.seen), 3)
+        self.assertEqual(mlip.create_solver.call_args.args[1].checkpoint, str(self.checkpoint.resolve()))
+        self.assertEqual(Path("AL0/mlip.json").read_bytes(), manifest)
+
+    def test_resume_after_changing_checkpoint_path_checks_contents(self):
+        self.options.clear()
+        self.options.update(type="sevennet", use_pretrained=False, checkpoint="small.model", modal="mpa")
+        self.fail_second()
+        self.options["checkpoint"] = "copy.model"
+        Path("copy.model").write_bytes(b"different weights")
+        with self.assertRaisesRegex(ValueError, "checkpoint has different contents"):
+            self.step()
+        shutil.copyfile(self.checkpoint, "copy.model")
+        self.options["modal"] = "omat"
+        with self.assertRaisesRegex(ValueError, 'modal changed from "mpa" to "omat"'):
+            self.step()
+        self.options["modal"] = "mpa"
+        self.assertEqual(self.step(), 0)
+        self.assertEqual(len(self.seen), 3)
+        self.assertEqual(self.options["checkpoint"], "copy.model")
+
     def test_restart_rejects_changed_model_settings_or_input(self):
+        self.options["fmax"] = 0.02
         self.fail_second()
         self.checkpoint.write_bytes(b"changed")
-        with self.assertRaisesRegex(ValueError, "Incompatible"):
+        self.options["fmax"] = 0.05
+        with self.assertRaises(integrated.ReferenceRestartError) as error:
             self.step()
+        message = str(error.exception)
+        self.assertIn("Cannot resume the reference calculation in AL0.", message)
+        self.assertIn("The model checkpoint has different contents.", message)
+        self.assertIn("[mlref.solver] fmax changed from 0.02 to 0.05.", message)
+        self.assertIn("separate directory", message)
+        self.assertNotIn("sha256", message)
+        self.assertNotRegex(message, r"[0-9a-f]{64}")
         self.checkpoint.write_bytes(b"weights")
-        self.options["fmax"] = 0.5
-        with self.assertRaisesRegex(ValueError, "Incompatible"):
-            self.step()
         del self.options["fmax"]
-        Path("AL0/0/input1/baseinput0/input.json").write_text("{}")
-        with self.assertRaisesRegex(ValueError, "Incompatible"):
+        with self.assertRaisesRegex(ValueError, "fmax changed from 0.02 to unset"):
             self.step()
+        self.options["fmax"] = 0.02
+        files = [Path("AL0/0/input0/initial.vasp"), Path("AL0/0/input1/baseinput0/input.json")]
+        for path in files:
+            path.write_text("{}")
+        with self.assertRaises(integrated.ReferenceRestartError) as error:
+            self.step()
+        for path in files:
+            self.assertIn(f"{path} changed.", str(error.exception))
+        self.assertNotIn("checkpoint", str(error.exception))
         self.assertEqual(len(self.seen), 2)
+
+    def test_unreadable_restart_files(self):
+        self.fail_second()
+        Path("AL0/0/input1/baseinput0/input.json").unlink()
+        with self.assertRaisesRegex(ValueError, "Cannot read AL0/0/input1/baseinput0/input.json"):
+            self.step()
+        Path("AL0/mlip.json").write_text("{")
+        with self.assertRaisesRegex(ValueError, "AL0/mlip.json is incomplete or invalid"):
+            self.step()
+        Path("AL0/mlip.json").unlink()
+        with self.assertRaisesRegex(ValueError, "Cannot read AL0/mlip.json"):
+            self.step()
+
+    def test_restart_error_on_both_commands(self):
+        self.options.clear()
+        self.options.update(type="mace", use_pretrained=False, checkpoint="small.model")
+        self.fail_second()
+        self.checkpoint.write_bytes(b"changed")
+        Path("input.toml").write_text(toml.dumps(self.root))
+        env = os.environ.copy()
+        source = Path(__file__).resolve().parents[1]
+        env["PYTHONPATH"] = str(source) + os.pathsep + env.get("PYTHONPATH", "")
+        for script in ("activelearn", "aldriver"):
+            with self.subTest(script=script):
+                result = subprocess.run(
+                    [sys.executable, "-m", f"abics.scripts.{script}", "input.toml"],
+                    capture_output=True, text=True, env=env, timeout=60,
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("checkpoint has different contents", result.stderr)
+                output = result.stdout + result.stderr
+                self.assertEqual(output.count("Cannot resume the reference calculation"), 1)
+                self.assertNotIn("Traceback", output)
+        log = next(Path("al_driver").glob("abics_al_*.log"))
+        self.assertIn("checkpoint has different contents", log.read_text())
+        self.assertFalse(Path("ALloop.progress").exists())
 
     def test_ase_restart_checks_accelerator_version(self):
         self.options.update(device="cuda", accelerator="cueq")
         with patch.object(mlip, "accelerator_versions", return_value={"cuequivariance": "1"}) as versions:
             self.fail_second()
             versions.return_value = {"cuequivariance": "2"}
-            with self.assertRaisesRegex(ValueError, "Incompatible"):
+            with self.assertRaisesRegex(ValueError, "Accelerator package versions"):
                 self.step()
             self.assertEqual(len(self.seen), 2)
 
@@ -217,7 +300,7 @@ class TestNativeReferences(unittest.TestCase):
             self.step()
         obs = Path("MC0/0/obs.dat")
         obs.write_text(obs.read_text().replace("-12", "-13"))
-        with self.assertRaisesRegex(ValueError, "Incompatible"):
+        with self.assertRaisesRegex(ValueError, "sampled energy for replica 0, sample 2"):
             self.step()
         self.assertEqual(len(self.seen), 2)
         self.assertEqual(Path("ALloop.progress").read_text(), "AL0\ntrain\nMC0\n")
@@ -323,13 +406,16 @@ class TestNativeReferences(unittest.TestCase):
         self.assertFalse(Path("AL0/0/energy_corr.dat").exists())
         marker = Path("AL0/0/input1/baseinput0") / integrated.DONE_MARKER
         self.assertEqual(list(Path("AL0").rglob(integrated.DONE_MARKER)), [marker])
+        moved = self.checkpoint.rename("relocated.model")
+        mlip.resolve_pretrained_checkpoint.return_value = str(moved)
         del ref["batch"]
-        with self.assertRaisesRegex(ValueError, "Incompatible"):
+        with self.assertRaisesRegex(ValueError, "ASE and TorchSim"):
             self.step()
         ref["batch"] = {"backend": "torchsim"}  # default size 1
         values = iter([1, 3])
         backend.calculate.side_effect = lambda group: [(next(values), group[0], [])]
         self.step()
+        backend.load.assert_called_with(str(moved))
         np.testing.assert_equal(np.loadtxt("AL0/0/energy_corr.dat")[:, 1], [1, 2, 3])
         self.assertEqual(backend.calculate.call_count, 3)
         Path("ALloop.progress").unlink()

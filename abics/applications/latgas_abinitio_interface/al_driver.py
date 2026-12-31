@@ -70,6 +70,7 @@ from .params import native_reference, reference_batch_size
 from abics.applications.latgas_abinitio_interface import activelearn as al
 from abics.applications.latgas_abinitio_interface.activelearn_integrated import (
     IntegratedStepError,
+    ReferenceRestartError,
     launched_by_mpi,
     newest_mc_index,
     require_libensemble,
@@ -652,6 +653,8 @@ def run_mlref(params_root: dict, n: int) -> None:
     params["mlref"]["exec_mode"] = "integrated"
     try:
         step = run_integrated_step(params)
+    except ReferenceRestartError as e:
+        raise DriverError(str(e)) from e
     except IntegratedStepError as e:
         raise DriverError(f"AL{n}: the reference-data step failed") from e
     if step != n:

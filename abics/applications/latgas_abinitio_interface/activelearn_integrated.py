@@ -666,6 +666,10 @@ class IntegratedStepError(RuntimeError):
     """The reference-data step could not be completed; the reasons were logged."""
 
 
+class ReferenceRestartError(ValueError):
+    """The saved reference inputs cannot be reused for the requested calculation."""
+
+
 @contextmanager
 def _isolated_scratch(scratch_dir: str, alstep: int):
     """Each invocation owns its scratch tree; never delete a different job's data."""
@@ -681,6 +685,9 @@ def main_integrated(params_root) -> None:
     """``abics_mlref`` entry of the integrated mode: exit status 1 when the step fails."""
     try:
         run_integrated_step(params_root)
+    except ReferenceRestartError as exc:
+        logger.error("%s", exc)
+        sys.exit(1)
     except IntegratedStepError:
         sys.exit(1)
 

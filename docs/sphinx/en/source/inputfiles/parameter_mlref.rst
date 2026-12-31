@@ -251,9 +251,12 @@ files saved by sampling alongside the VASP files.
 
 After a successful step, run ``abics_train input.toml`` and the usual MPI sampling
 command. Alternatively, configure ``[al]`` and run ``abics_al input.toml`` for the full loop.
-If evaluation stops, rerun the same command with unchanged inputs.
-``AL<n>/mlip.json`` identifies the model, settings and inputs. Each configuration
-keeps its unperturbed ``initial.vasp`` and the actual solver input in ``baseinput0/input.json``.
+If evaluation stops, rerun the same command. If you moved a local checkpoint,
+update ``checkpoint`` and keep the other solver settings unchanged.
+abICS checks the file's SHA-256 digest and the calculation inputs against
+``AL<n>/mlip.json``. The original checkpoint path is kept for reference.
+Each configuration keeps its unperturbed ``initial.vasp`` and the actual solver
+input in ``baseinput0/input.json``.
 Incomplete results are recalculated from that input without a second perturbation.
 
 Evaluating several structures at once with TorchSim

@@ -6,6 +6,7 @@ import gc
 import hashlib
 import json
 import logging
+import os
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -15,7 +16,7 @@ from monty.json import MontyEncoder
 from pymatgen.core import Structure
 
 from . import activelearn as al
-from .activelearn_integrated import DONE_MARKER, TaskResult
+from .activelearn_integrated import DONE_MARKER, ReferenceRestartError, TaskResult
 from .accelerator import accelerator_versions
 from .base_solver import create_solver
 from .pretrained import resolve_pretrained_checkpoint
@@ -39,6 +40,44 @@ def _write_json(path, data):
 
 def _stage(task):
     return Path(al.stage_dir(task.input_dir, 0))
+
+
+def _input_files(task):
+    return Path(task.input_dir) / "initial.vasp", _stage(task) / "input.json"
+
+
+def _restart_identity(manifest):
+    """Exclude checkpoint locations from comparison without changing the saved paths."""
+    identity = manifest.copy()
+    for section, key in (("model", "path"), ("solver", "checkpoint")):
+        if isinstance(manifest.get(section), dict):
+            identity[section] = manifest[section].copy()
+            identity[section].pop(key, None)
+    return identity
+
+
+def _setting_changes(section, previous, current):
+    for key in sorted(previous.keys() | current.keys()):
+        old, new = previous.get(key), current.get(key)
+        if old == new:
+            continue
+        label = f"[{section}] {key}"
+        if isinstance(old, (dict, list)) or isinstance(new, (dict, list)):
+            yield f"{label} changed."
+        else:
+            before = "unset" if old is None else json.dumps(old)
+            after = "unset" if new is None else json.dumps(new)
+            yield f"{label} changed from {before} to {after}."
+
+
+def _restart_error(aldir, changes):
+    details = "\n".join(f"  - {change}" for change in changes)
+    return ReferenceRestartError(
+        f"Cannot resume the reference calculation in {aldir.name}.\n\n"
+        f"{details}\n\n"
+        "Restore the original files and settings to resume, or start a new calculation\n"
+        "in a separate directory."
+    )
 
 
 def _validate(energy, structure):
@@ -87,10 +126,16 @@ class MLIPReferences:
         self.params = params
         self.aldir = Path(aldir)
         self.candidates = [{c.index: c for c in row} for row in candidates]
-        path = params.checkpoint or resolve_pretrained_checkpoint(params.solver, params.pretrained)
+        try:
+            path = params.checkpoint or resolve_pretrained_checkpoint(params.solver, params.pretrained)
+            checksum = _digest(path)
+        except OSError as exc:
+            if not self.aldir.is_dir():
+                raise
+            raise _restart_error(self.aldir, [f"Cannot read the model checkpoint. {exc}"]) from exc
         mlref = root["mlref"]
         self.settings = {
-            "model": {"type": params.solver, "path": str(path), "sha256": _digest(path),
+            "model": {"type": params.solver, "path": str(path), "sha256": checksum,
                       "modal": params.modal},
             "solver": mlref["solver"],
             "selection": {k: mlref.get(k) for k in ("sampler", "seed", "ndata", "nreplicas")},
@@ -150,8 +195,7 @@ class MLIPReferences:
     def _manifest(self, tasks):
         inputs = {}
         for task in tasks:
-            files = [Path(task.input_dir) / "initial.vasp", _stage(task) / "input.json"]
-            entry = {"files": [_digest(path) for path in files]}
+            entry = {"files": [_digest(path) for path in _input_files(task)]}
             if self.candidates:
                 candidate = self.candidates[task.replica][task.index]
                 entry["mc"] = [_digest(candidate.structure_file), _digest(candidate.structure_norel_file),
@@ -164,6 +208,66 @@ class MLIPReferences:
 
     def save_manifest(self, tasks):
         _write_json(self.aldir / "mlip.json", self._manifest(tasks))
+
+    def _restart_changes(self, previous, current, tasks):
+        """Explain mismatches without printing file digests or batches of coordinates."""
+        model = previous["model"]
+        if model["sha256"] != current["model"]["sha256"]:
+            yield "The model checkpoint has different contents."
+        if ("batch" in model) != ("batch" in current["model"]):
+            yield "The reference calculation switched between ASE and TorchSim ([mlref.batch])."
+        elif model.get("batch") != current["model"].get("batch"):
+            yield "TorchSim settings or package versions changed."
+        if model.get("accelerator") != current["model"].get("accelerator"):
+            yield "Accelerator package versions changed."
+        yield from _setting_changes("mlref.solver", previous["solver"], current["solver"])
+        yield from _setting_changes("mlref", previous["selection"], current["selection"])
+        for key, section, option in (
+            ("sampling_ignore_species", "sampling.solver", "ignore_species"),
+            ("energy_ref", "train", "energy_ref"),
+        ):
+            yield from _setting_changes(section, {option: previous[key]}, {option: current[key]})
+        if previous["config"] != current["config"]:
+            yield from _setting_changes("config", previous["config"], current["config"])
+        for task in tasks:
+            key = f"{task.replica}/{task.index}"
+            old, new = previous["inputs"][key], current["inputs"][key]
+            for i, path in enumerate(_input_files(task)):
+                if old["files"][i] != new["files"][i]:
+                    yield f"{os.path.relpath(path)} changed."
+            if self.candidates:
+                candidate = self.candidates[task.replica][task.index]
+                for i, path in enumerate((candidate.structure_file, candidate.structure_norel_file)):
+                    if old["mc"][i] != new["mc"][i]:
+                        yield f"{os.path.relpath(path)} changed."
+                if old["mc"][2] != new["mc"][2]:
+                    yield f"The sampled energy for replica {task.replica}, sample {task.index} changed."
+                if old.get("constraints") != new.get("constraints"):
+                    flags = Path(candidate.structure_norel_file).with_suffix(".seldyn.npy")
+                    yield f"{os.path.relpath(flags)} changed."
+
+    def _check_restart(self, tasks):
+        manifest = self.aldir / "mlip.json"
+        invalid = f"{os.path.relpath(manifest)} is incomplete or invalid."
+        try:
+            recorded = json.loads(manifest.read_text())
+            current = _restart_identity(self._manifest(tasks))
+        except OSError as exc:
+            path = os.path.relpath(exc.filename or manifest)
+            raise _restart_error(self.aldir, [f"Cannot read {path}."]) from exc
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise _restart_error(self.aldir, [invalid]) from exc
+        if not isinstance(recorded, dict):
+            raise _restart_error(self.aldir, [invalid])
+        previous = _restart_identity(recorded)
+        if previous != current:
+            try:
+                changes = list(self._restart_changes(previous, current, tasks))
+            except (KeyError, IndexError, TypeError, AttributeError) as exc:
+                raise _restart_error(self.aldir, [invalid]) from exc
+            raise _restart_error(self.aldir, changes or [invalid])
+        # Existing completion markers refer to the original file, including its paths.
+        return _digest(manifest)
 
     def _load(self):
         if self.batch:
@@ -252,10 +356,7 @@ class MLIPReferences:
 
     def evaluate(self, tasks, retries):
         """Reuse verified results, then group pending inputs in original task order."""
-        manifest = self.aldir / "mlip.json"
-        if not manifest.is_file() or json.loads(manifest.read_text()) != self._manifest(tasks):
-            raise ValueError(f"Incompatible MLIP restart in {self.aldir}. Check model, settings and input files.")
-        manifest_id = _digest(manifest)
+        manifest_id = self._check_restart(tasks)
         results = [TaskResult(t.replica, t.index, "pending") for t in tasks]
         pending = []
         for i, task in enumerate(tasks):
