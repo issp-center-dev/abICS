@@ -57,6 +57,7 @@ from abics.applications.latgas_abinitio_interface.base_solver import (
     create_solver,
 )
 from abics.applications.latgas_abinitio_interface.params import DFTParams, native_reference
+from abics.applications.latgas_abinitio_interface.accelerator import check_accelerators
 from abics.applications.latgas_abinitio_interface.pretrained import check_pretrained_models
 from abics.applications.latgas_abinitio_interface.util import backup_solver_inputs
 
@@ -184,6 +185,7 @@ def main_dft_latgas(params_root: MutableMapping):
         sys.exit(1)
 
     check_pretrained_models(commAll, params_root)
+    check_accelerators(commAll, params_root)
     solvers = []
     for i in range(len(dftparams.base_input_dir)):
         solver: SolverBase = create_solver(dftparams.solver, dftparams)

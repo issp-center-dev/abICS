@@ -72,6 +72,29 @@ def accelerator_versions(params):
                          "Check the accelerator installation and CUDA support.") from exc
 
 
+def check_accelerators(comm, params_root):
+    """Stop all ranks before solver setup if any node cannot use a requested accelerator."""
+    from .params import DFTParams
+
+    sections = [params_root.get("sampling", {}).get("solver", {})]
+    if "ensemble" not in params_root:
+        sections.extend(params_root.get("observer", {}).get("solver", []))
+    # The same on every rank, so that all ranks take part in the exchange below.
+    sections = [s for s in sections if s.get("type", "").lower() in _ACCELERATORS]
+    if not sections:
+        return
+    error = None
+    try:
+        for section in sections:
+            accelerator_versions(DFTParams.from_dict(section))
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+    # A rank that failed alone would leave the others waiting in their next collective.
+    for rank, message in enumerate(comm.allgather(error)):
+        if message:
+            raise RuntimeError(f"Accelerator unavailable on rank {rank}: {message}")
+
+
 def build_calculator(factory, accelerator, **options):
     """Construct an ASE or TorchSim calculator without silently losing acceleration."""
     if accelerator is None:

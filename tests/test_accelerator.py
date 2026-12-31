@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from abics.applications.latgas_abinitio_interface.accelerator import (
-    accelerator_versions, build_calculator,
+    accelerator_versions, build_calculator, check_accelerators,
 )
 from abics.applications.latgas_abinitio_interface.params import ALParams, DFTParams
 
@@ -48,6 +48,40 @@ class TestAccelerator(unittest.TestCase):
         os.environ["SEVENNET_ENABLE_OEQ"] = "1"
         with self.assertRaisesRegex(ValueError, "only one"):
             ALParams.from_dict(opts)
+
+    def test_all_ranks_stop_when_one_cannot_use_the_accelerator(self):
+        class Comm:
+            def __init__(self, others):
+                self.others, self.calls = others, 0
+
+            def allgather(self, value):
+                self.calls += 1
+                return [value, *self.others]
+
+        root = dict(sampling=dict(solver=dict(type="mace", accelerator="cueq", device="cuda:1")),
+                    observer=dict(solver=[dict(type="chgnet", name="x")]))
+        cuda = SimpleNamespace(device_count=lambda: 2)
+        modules = dict(torch=SimpleNamespace(device=lambda _: SimpleNamespace(index=1), cuda=cuda),
+                       cuequivariance_torch=SimpleNamespace(__version__="1"),
+                       cuequivariance_ops_torch=SimpleNamespace(__version__="1"))
+        with patch.dict(sys.modules, modules):
+            comm = Comm([None])
+            check_accelerators(comm, root)
+            self.assertEqual(comm.calls, 1)
+            # The local check passes, but another rank reports a failure.
+            with self.assertRaisesRegex(RuntimeError, "rank 1: ValueError: no CUDA"):
+                check_accelerators(Comm(["ValueError: no CUDA"]), root)
+            # The local failure is exchanged, not raised before the collective.
+            cuda.device_count = lambda: 1
+            comm = Comm([None])
+            with self.assertRaisesRegex(RuntimeError, "rank 0: ValueError: CUDA device"):
+                check_accelerators(comm, root)
+            self.assertEqual(comm.calls, 1)
+        # Without a SevenNet or MACE solver no rank enters the collective.
+        comm = Comm([None])
+        check_accelerators(comm, dict(sampling=dict(solver=dict(type="chgnet"))))
+        check_accelerators(comm, {})
+        self.assertEqual(comm.calls, 0)
 
     def test_runtime_checks(self):
         p = ALParams.from_dict(dict(type="mace", accelerator="cueq", device="cuda:1"))
