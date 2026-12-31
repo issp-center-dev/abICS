@@ -191,6 +191,63 @@ MLIP-3
 
   - MLIP-3用の入力ファイル ``input.almtp`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
 
+SevenNet
+***********
+
+- URL : https://github.com/MDIL-SNU/SevenNet
+
+- SevenNet 0.10.1 で動作確認済。学習済みモデルを用いたサンプリングは SevenNet 0.13.0 でも確認しています。
+
+- torch 2.16 以降では動作しないため、 ``torch<2.16`` の環境が必要です。
+
+- 参照ファイル(参照ファイルの具体例についてはチュートリアル参照)
+
+  - 学習済みモデルを使う場合は、ジョブの投入前にログインノードで ``abics_download_model input.toml`` を一度実行してください。
+
+  - 学習を行う場合: SevenNetのinputファイル ``input.yaml`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
+
+MACE
+***********
+
+- URL : https://github.com/ACEsuit/mace
+
+- チュートリアルでは ``mace-torch==0.3.17`` を使用してください。
+  このバージョンで、学習済みモデルを用いたサンプリング、一からの学習、
+  ファインチューニングの動作を確認しています。
+  バージョン 0.3.14 は、チュートリアルのファインチューニングで使用する
+  ``E0s: estimated`` に対応していません。
+
+- torch 2.16 以降では動作しないため、 ``torch<2.16`` の環境が必要です。
+
+- 参照ファイル(参照ファイルの具体例についてはチュートリアル参照)
+
+  - 学習済みモデルを使う場合は、ジョブの投入前にログインノードで ``abics_download_model input.toml`` を一度実行してください。
+
+  - 学習を行う場合: MACEのinputファイル ``input.yaml`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
+    ``abics_train`` は出力された ``<name>.model`` をサンプリングに使います。 ``swa: true`` の場合は第2段階のモデル ``<name>_stagetwo.model`` を使います。
+
+Orb
+***
+
+- https://github.com/orbital-materials/orb-models
+
+- ``orb-models==0.5.5`` で CPU と GPU の動作を確認しました。学習済みモデルを使用する場合は、ジョブ投入前にログインノードで ``abics_download_model input.toml`` を実行してください。
+
+CHGNet
+***********
+
+- URL : https://chgnet.lbl.gov/
+
+- CHGNet 0.3.8 で動作確認済。学習済みモデルを用いたサンプリングは CHGNet 0.4.2 でも確認しています。
+
+- 参照ファイル(参照ファイルの具体例についてはチュートリアル参照)
+
+  - 学習済みモデルを使用する場合: abicsのinput.tomlだけで問題ありません
+
+  - 学習を行う場合: inputファイル ``input.yaml`` を ``[train]`` セクションの ``base_input_dir`` で設定したディレクトリ内の ``train`` ディレクトリに設置してください。
+
+    - こちらの ``input.yaml`` はCHGNet側のinputファイルとは異なり、abICS側で定義された形式となっております。詳しくはチュートリアルを参照してください。
+
 
 学習データの作成
 -------------------

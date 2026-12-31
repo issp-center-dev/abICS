@@ -53,7 +53,7 @@ Keywords
    **Format :** str
 
    **Description :**
-   The solver type (``OpenMX, QE, VASP, aenet, aenetPyLammps, nequip, allegro, mlip_3, potts``).
+   The solver type (``OpenMX, QE, VASP, aenet, aenetPyLammps, nequip, allegro, mlip_3, sevennet, mace, chgnet, orb, potts``).
    When ``potts``, the following parameters are not used.
 
 -  ``path``
@@ -73,11 +73,18 @@ Keywords
 
 -  ``perturb``
 
-   **Format :** float
+   **Format :** float or ``false``
 
    **Description :**
-   If a structure with good symmetry is input, structure optimization tends to stop at the saddle point. In order to avoid this, an initial structure is formed by randomly displacing each atom in proportion to this parameter. It can also be set to 0.0 or false. Default value = 0.0.
+   Before calling the solver, abICS displaces each movable atom in a random
+   direction by the specified distance in Å (default ``0.1``). Fixed Cartesian
+   components stay unchanged. This can help a relaxation escape a
+   high-symmetry saddle point. Set ``perturb = 0.0`` or ``perturb = false``
+   to disable the displacement.
 
+   For SevenNet, MACE, CHGNet, and Orb, ``relax = false`` skips optimization but
+   leaves this initial displacement enabled by default. Repeated evaluations
+   of the same configuration can then give different energies.
 
 -  ``ignore_species``
 
@@ -87,6 +94,187 @@ Keywords
    Specify atomic species to "ignore" in neural network models such as ``aenet``. For those that always have an occupancy of 1, it is computationally more efficient to ignore their presence when training and evaluating neural network models.
 
   
+-  ``use_pretrained`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
+
+   **Format :** bool
+
+   **Description :**
+   By default (``true``), the solver loads a pretrained model by name.
+   Set this to ``false`` to read a local model from ``checkpoint`` or ``base_input_dir``.
+
+-  ``pretrained`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
+
+   **Format :** str
+
+   **Description :**
+   Model name to use with ``use_pretrained = true``. Available names depend on the
+   installed package version. Specify a name to make the choice explicit.
+
+   Run ``abics_download_model input.toml`` once before starting the job.
+   Sampling and postprocessing require a bundled or cached file on every node
+   and never download missing models.
+
+   - SevenNet defaults to ``"7net-0"``. Multi-fidelity models also require ``modal``.
+   - MACE uses the package default, e.g. ``"medium-mpa-0"`` in 0.3.17. To select a size, set
+     ``pretrained = "small"``.
+   - CHGNet uses the default of ``CHGNet.load()``. Examples include ``"0.3.0"`` and ``"r2scan"``.
+   - Orb defaults to ``"orb-v3-conservative-20-omat"``. Local checkpoints must match this architecture.
+
+-  ``modal`` (Only for ``type = "sevennet"``)
+
+   **Format :** str
+
+   **Description :**
+   Select the fidelity of a multi-fidelity SevenNet model by its exact label.
+   For example, ``"7net-mf-0"`` accepts ``"PBE"`` or ``"R2SCAN"``.
+   This also works with local checkpoints. Omit it for single-fidelity models.
+
+-  ``checkpoint`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
+
+   **Format :** str
+
+   **Description :**
+   Path to a local model file in the selected solver's format. Set ``use_pretrained = false``
+   and omit ``pretrained``. Relative paths start in the directory where you launch abICS.
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "mace"
+      use_pretrained = false
+      checkpoint = "./models/my_model.model"
+
+   This selects a single file. For active learning with ``abics_train`` or multiple
+   input directories, omit ``checkpoint`` so that each solver reads the current
+   model in its own ``base_input_dir``. The filenames are ``deployed.pth`` (SevenNet),
+   ``deployed.model`` (MACE), ``deployed.pth.tar`` (CHGNet), and ``deployed.ckpt`` (Orb).
+
+-  ``relax`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
+
+   **Format :** bool
+
+   **Description :**
+   By default (``true``), the solver optimizes atomic positions before energy evaluation.
+   The ``relaxation`` flags in ``config.base_structure`` and ``config.defect_structure.groups``
+   specify which Cartesian components can move. For example, with a fixed cell,
+   ``[true, false, true]`` allows motion along x and z while keeping y fixed.
+   Set ``relax = false`` to skip both atomic and cell relaxation.
+   To evaluate the energy at the input coordinates, also set ``perturb = 0.0``.
+
+-  ``relax_cell`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
+
+   **Format :** bool
+
+   **Description :**
+   By default (``false``), the cell stays fixed. Set ``relax_cell = true`` to optimize
+   the cell shape and volume along with the atomic positions. This requires a model
+   that can calculate stress. The solver ignores this option when ``relax = false``.
+
+   If any atomic coordinate is fixed, abICS warns and continues the cell relaxation.
+   Fully fixed atoms retain their fractional coordinates as the cell deforms,
+   so their Cartesian positions can change. This also affects partially fixed atoms.
+   Keep ``relax_cell = false`` to preserve fixed Cartesian coordinates.
+
+-  ``fmax`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
+
+   **Format :** float
+
+   **Description :**
+   The maximum force must fall below this threshold (default 0.02 eV/Å).
+   With ``relax_cell = true``, this also applies to the cell forces derived from stress.
+   Used only when ``relax = true``.
+
+-  ``max_steps`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
+
+   **Format :** positive integer
+
+   **Description :**
+   Maximum number of steps per optimizer run (default 500).
+   If the final stage reaches this limit without converging, abICS stops
+   sampling to avoid using an unconverged energy.
+   This limit is independent of the number of Monte Carlo steps.
+
+-  ``optimizer`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
+
+   **Format :** str
+
+   **Description :**
+   ASE optimizer for relaxation. Choose ``"BFGS"`` (default), ``"LBFGS"``, or ``"FIRE"``.
+
+-  ``optimizer_options`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
+
+   **Format :** TOML table
+
+   **Description :**
+   Optional settings for the selected ASE optimizer. Unspecified options use ASE defaults.
+   All values must be positive. The solver ignores the optimizer settings and
+   ``max_steps`` when ``relax = false``.
+
+   - ``BFGS`` accepts ``maxstep`` and ``alpha``.
+   - ``LBFGS`` also accepts ``memory`` (integer) and ``damping``.
+   - ``FIRE`` accepts ``maxstep``, ``dt`` (initial time step), and ``dtmax`` (maximum time step).
+
+   For example, the following settings allow up to 500 FIRE steps per structure.
+   Here ``maxstep`` limits the step length in Å, while ``max_steps`` limits the number of steps.
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "sevennet"
+      relax = true
+      fmax = 0.02
+      max_steps = 500
+      optimizer = "FIRE"
+      optimizer_options = { maxstep = 0.1, dt = 0.05 }
+
+-  ``relaxation_stages`` (SevenNet, MACE, CHGNet, and Orb in ``[sampling.solver]``)
+
+   **Format :** nonempty array of TOML tables
+
+   **Description :**
+   To relax each configuration in several stages, add one
+   ``[[sampling.solver.relaxation_stages]]`` table per stage, in execution order.
+   The example below uses FIRE to reduce large initial forces, then BFGS to
+   refine the structure. Both stages optimize the atomic positions and cell.
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "sevennet"
+      relax = true
+      relax_cell = true
+
+      [[sampling.solver.relaxation_stages]]
+      optimizer = "FIRE"
+      fmax = 0.2
+      max_steps = 200
+
+      [[sampling.solver.relaxation_stages]]
+      optimizer = "BFGS"
+      fmax = 0.04
+      max_steps = 1000
+
+   BFGS starts from the positions and cell reached by FIRE, even if FIRE takes
+   all 200 steps without converging. Each stage starts a fresh optimizer and
+   reuses the same model, constraints, and ``relax_cell`` setting.
+   Only the final stage must converge. Calculator errors stop the run at any stage.
+
+   Put all shared settings before the first stage. When using stages, specify
+   ``optimizer``, ``fmax``, ``max_steps``, and ``optimizer_options`` only inside
+   the stage tables. Each stage uses the single-stage defaults for omitted
+   settings. For example, to change the initial FIRE time step, add
+   ``optimizer_options = { dt = 0.05 }`` to the first stage.
+
+   Omit the stage tables to use the single-stage settings in ``[sampling.solver]``.
+   Setting ``relax = false`` skips all stages.
+
+-  ``device`` (Only for ``type = "sevennet"``, ``"mace"``, ``"chgnet"``, ``"orb"``)
+
+   **Format :** str
+
+   **Description :**
+   Device on which the model is evaluated (e.g. ``"cpu"``, ``"cuda"``). The default value is "cpu".
+
 -  ``run_scheme`` (Only for ``sampling.solver``)
 
    **Format :** str

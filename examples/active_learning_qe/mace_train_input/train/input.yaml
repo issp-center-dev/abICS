@@ -1,0 +1,12 @@
+name: spinel
+# To train from scratch, replace the following three lines with "E0s: average".
+foundation_model: "small"
+multiheads_finetuning: False
+E0s: estimated
+seed: 2024
+train_file: structure.xyz
+max_num_epochs: 5
+device: cpu
+energy_weight: 1.0
+forces_weight: 0.0
+stress_weight: 0.0

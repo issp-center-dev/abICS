@@ -16,7 +16,7 @@
 
 from __future__ import annotations
 
-import os.path
+import os
 import pickle
 import time
 from itertools import groupby
@@ -202,6 +202,28 @@ def exists_on_all_nodes(comm, path, check_interval=1, max_wait=30):
             )
         time.sleep(check_interval)
     return exists_gather[0]
+
+
+def makedirs_on_all_nodes(comm, path, exist_ok=False):
+    """Create a shared directory on rank 0 and check visibility on every rank.
+
+    All ranks in ``comm`` must call this function with the same path. Creation
+    errors are reported as RuntimeError on every rank. If visibility remains
+    inconsistent, exists_on_all_nodes raises TimeoutError.
+    """
+    error = None
+    if comm.Get_rank() == 0:
+        try:
+            os.makedirs(path, exist_ok=exist_ok)
+        except Exception as exc:
+            # Broadcast text so even exceptions that cannot be pickled reach all ranks.
+            error = f"{type(exc).__name__}: {exc}"
+
+    error = comm.bcast(error, root=0)
+    if error is not None:
+        raise RuntimeError(f"Cannot create directory {path}: {error}")
+    if not exists_on_all_nodes(comm, path):
+        raise RuntimeError(f"Directory is not visible: {path}")
 
 
 _GLOBAL_RNG = None

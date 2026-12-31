@@ -36,7 +36,7 @@
     
     **説明 :**
     訓練データから配置エネルギー予測モデルを学習する学習器の設定を行います.
-    aenet, nequip, mlip_3を利用できます.
+    aenet, nequip, allegro, mlip_3, sevennet, mace, chgnetを利用できます.
 
 
  -  ``base_input_dir``
@@ -81,6 +81,22 @@
       - ``train``
 
          - ``mlp`` へのパスを指定します.
+
+    - ``type = 'sevennet'``
+
+      - ``train``
+
+         - ``sevenn`` へのパスを指定します.
+
+    - ``type = 'mace'``
+
+      - ``train``
+
+         - ``mace_run_train`` へのパスを指定します.
+
+    - ``type = 'chgnet'``
+
+      - 学習は abICS 内部で実行されるため, 値は使用されません (ただし ``exe_command`` 自体は省略できません).
 
 
  -  ``ignore_species``

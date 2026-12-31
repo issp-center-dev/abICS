@@ -18,7 +18,7 @@ from typing import MutableMapping, Union
 
 from mpi4py import MPI
 import copy
-import sys, os, shutil
+import sys, os
 import datetime
 
 import numpy as np
@@ -57,8 +57,10 @@ from abics.applications.latgas_abinitio_interface.base_solver import (
     create_solver,
 )
 from abics.applications.latgas_abinitio_interface.params import DFTParams
+from abics.applications.latgas_abinitio_interface.pretrained import check_pretrained_models
+from abics.applications.latgas_abinitio_interface.util import backup_solver_inputs
 
-from abics.util import exists_on_all_nodes
+from abics.util import exists_on_all_nodes, makedirs_on_all_nodes
 
 import logging
 
@@ -181,15 +183,21 @@ def main_dft_latgas(params_root: MutableMapping):
         logger.error("Unknown sampler. Exiting...")
         sys.exit(1)
 
+    check_pretrained_models(commAll, params_root)
     solvers = []
     for i in range(len(dftparams.base_input_dir)):
         solver: SolverBase = create_solver(dftparams.solver, dftparams)
         solvers.append(solver)
 
     logger.info(f"-Setting up {dftparams.solver} solver for configuration energies")
-    logger.info(
-        "--Base input is taken from {}".format(",".join(dftparams.base_input_dir))
-    )
+    if dftparams.checkpoint:
+        logger.info("--Loading checkpoint %s", dftparams.checkpoint)
+    elif dftparams.pretrained:
+        logger.info("--Using pretrained model %s", dftparams.pretrained)
+    else:
+        logger.info("--Base input is taken from %s", ",".join(dftparams.base_input_dir))
+    if dftparams.modal:
+        logger.info("--SevenNet modal: %s", dftparams.modal)
 
     # model setup
     # we first choose a "model" defining how to perform energy calculations and trial steps
@@ -315,6 +323,15 @@ def main_dft_latgas(params_root: MutableMapping):
                 os.chdir("MC{}".format(i - 1))
                 MCid = i - 1
             else:
+                # Pretrained models need a base directory only for the MC backup.
+                if (
+                    dftparams.use_tmpdir
+                    and dftparams.use_pretrained
+                    and dftparams.solver.lower() in ("sevennet", "mace", "chgnet", "orb")
+                ):
+                    for directory in dftparams.base_input_dir:
+                        makedirs_on_all_nodes(commAll, directory, exist_ok=True)
+
                 # Make new directory and perform sampling there
                 if commAll.Get_rank() == 0:
                     logger.info(f"--MC sampling will be run in MC{i}")
@@ -323,9 +340,7 @@ def main_dft_latgas(params_root: MutableMapping):
                         logger.info(
                             f"---Will use local tmpdir for {dftparams.solver} run"
                         )
-                        # backup baseinput for this AL step
-                        for j, d in enumerate(dftparams.base_input_dir):
-                            shutil.copytree(d, "MC{}/baseinput{}".format(i, j))
+                        backup_solver_inputs(dftparams, f"MC{i}")
                     sys.stdout.flush()
                 commAll.Barrier()
                 rootdir = os.getcwd()

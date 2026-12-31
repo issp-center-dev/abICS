@@ -33,6 +33,21 @@ jobs:
           # incompatible rewrite). See the nequip cap in pyproject.toml.
           - python-version: '3.13'
             testname: ActiveLearnNequip
+        # Each MLIP gets its own environment. Installing abICS on Python 3.13
+        # upgrades NumPy 1.26.4, so a second job would test the same dependencies.
+        include:
+          - python-version: '3.13'
+            numpy-version: 'latest'
+            testname: SamplingCHGNet
+          - python-version: '3.13'
+            numpy-version: 'latest'
+            testname: SamplingMace
+          - python-version: '3.13'
+            numpy-version: 'latest'
+            testname: SamplingSevenNet
+          - python-version: '3.11'
+            numpy-version: 'latest'
+            testname: SamplingOrb
       fail-fast: false
 
     steps:
@@ -60,7 +75,11 @@ jobs:
       run: |
         case "${{ matrix.testname }}" in
         Unit ) python -m unittest ;;
-        Sampling ) cd tests/integration/mock
+        Sampling ) timeout 90s mpiexec -np 2 --oversubscribe python -m mpi4py \
+                     tests/integration/check_makedirs_on_all_nodes.py
+                   timeout 90s mpiexec -np 2 --oversubscribe python -m mpi4py \
+                     tests/integration/check_pretrained_models.py
+                   cd tests/integration/mock
                    sh ./run.sh
                    cd ../potts
                    sh ./run.sh
@@ -77,6 +96,22 @@ jobs:
         ActiveLearnMLIP-3 ) cd tests/integration/active_learn_mlip3
                             sh ./install_mlip3.sh
                             sh ./run.sh ;;
+        SamplingCHGNet ) cd tests/integration/sampling_chgnet
+                         sh ./install_chgnet.sh
+                         (cd ../../.. && python -m unittest tests.test_chgnet_trainer)
+                         sh ./run.sh ;;
+        SamplingOrb ) cd tests/integration/sampling_orb
+                      python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+                      python -m pip install orb-models==0.5.5
+                      sh ./run.sh ;;
+        SamplingMace ) cd tests/integration/sampling_mace
+                       sh ./install_mace.sh
+                       (cd ../../.. && OMP_NUM_THREADS=1 python -m unittest tests.test_mace_trainer)
+                       sh ./run.sh ;;
+        SamplingSevenNet ) cd tests/integration/sampling_sevennet
+                           sh ./install_sevennet.sh
+                           (cd ../../.. && python -m unittest tests.test_sevennet_trainer tests.test_mlp_relaxed_structure)
+                           sh ./run.sh ;;
         * ) echo "Unknown testname";;
         esac
     # Without numba, multistep = true runs the Python kernel, so the compiled kernel is tested here in one job.

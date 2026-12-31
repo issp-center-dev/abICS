@@ -18,7 +18,7 @@ from typing import MutableMapping, Union
 
 from mpi4py import MPI
 import copy
-import sys, os, shutil
+import sys, os
 import datetime
 
 import numpy as np
@@ -65,6 +65,8 @@ from abics.applications.latgas_abinitio_interface.base_solver import (
     create_solver,
 )
 from abics.applications.latgas_abinitio_interface.params import DFTParams
+from abics.applications.latgas_abinitio_interface.pretrained import check_pretrained_models
+from abics.applications.latgas_abinitio_interface.util import backup_solver_inputs
 
 from abics.util import exists_on_all_nodes
 
@@ -203,6 +205,7 @@ def postproc_dft_latgas(params_root: MutableMapping):
         logger.error("Unknown sampler. Exiting...")
         sys.exit(1)
 
+    check_pretrained_models(commAll, params_root)
     solvers = []
     for i in range(len(dftparams.base_input_dir)):
         solver: SolverBase = create_solver(dftparams.solver, dftparams)
@@ -346,9 +349,7 @@ def postproc_dft_latgas(params_root: MutableMapping):
                         logger.info(
                             f"---Will use local tmpdir for {dftparams.solver} run"
                         )
-                        # backup baseinput for this AL step
-                        for j, d in enumerate(dftparams.base_input_dir):
-                            shutil.copytree(d, "MC{}/baseinput{}".format(i, j))
+                        backup_solver_inputs(dftparams, f"MC{i}")
                     sys.stdout.flush()
                 commAll.Barrier()
                 rootdir = os.getcwd()

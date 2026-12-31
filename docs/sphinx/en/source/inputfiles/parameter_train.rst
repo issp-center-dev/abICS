@@ -33,7 +33,7 @@ Key words
 
   **Format :** str
 
-  **Description :** The trainer to generate the neural network potential (currently 'aenet', 'nequip', and 'mlip_3' are available).
+  **Description :** The trainer to generate the neural network potential (currently 'aenet', 'nequip', 'allegro', 'mlip_3', 'sevennet', 'mace', and 'chgnet' are available).
   
 - ``base_input_dir``
 
@@ -75,6 +75,22 @@ Key words
     - ``train``
 
         - Specify the path to ``mlp``.
+
+  - ``type = 'sevennet'``
+
+    - ``train``
+
+        - Specify the path to ``sevenn``.
+
+  - ``type = 'mace'``
+
+    - ``train``
+
+        - Specify the path to ``mace_run_train``.
+
+  - ``type = 'chgnet'``
+
+    - Training runs inside abICS, so the value is not used (the ``exe_command`` key itself is still required).
 
   
 - ``ignore_species``
