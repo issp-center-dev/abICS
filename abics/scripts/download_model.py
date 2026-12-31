@@ -8,6 +8,7 @@ from abics.applications.latgas_abinitio_interface.pretrained import (
     pretrained_models,
     resolve_pretrained_checkpoint,
 )
+from abics.util import launched_by_mpi
 
 
 def main(argv=None):
@@ -19,9 +20,7 @@ def main(argv=None):
     parser.add_argument("model", nargs="?", help="model name (default: solver default)")
     args = parser.parse_args(argv)
 
-    from mpi4py import MPI
-
-    if MPI.COMM_WORLD.Get_size() != 1:
+    if launched_by_mpi():
         parser.error("Run abics_download_model once without mpiexec.")
     try:
         if args.source.lower() in ("mace", "sevennet", "chgnet", "orb"):

@@ -179,6 +179,17 @@ def all_equal(iterable):
     return next(g, True) and not next(g, False)
 
 
+MPI_LAUNCHER_VARIABLES = (
+    "OMPI_COMM_WORLD_SIZE", "PMI_SIZE", "PMI_RANK", "PMIX_RANK",
+    "MPI_LOCALNRANKS", "MV2_COMM_WORLD_SIZE",
+)
+
+
+def launched_by_mpi() -> bool:
+    """Detect an MPI launcher, even for one rank, without initializing MPI."""
+    return any(var in os.environ for var in MPI_LAUNCHER_VARIABLES)
+
+
 def exists_on_all_nodes(comm, path, check_interval=1, max_wait=30):
     """check ``path`` file is visible from all procs"""
 

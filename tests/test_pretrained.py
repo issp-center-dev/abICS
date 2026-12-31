@@ -1,6 +1,7 @@
 """Check offline model selection and the explicit download command without ML packages."""
 
 import io
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -132,6 +133,19 @@ class TestPretrainedModels(unittest.TestCase):
             path.write_bytes(b"x")
             self.assertEqual(resolve("chgnet", "r2scan"), str(path))
 
+    @patch("sys.stderr", new_callable=io.StringIO)
+    @patch.object(download_model, "resolve_pretrained_checkpoint")
+    def test_command_rejects_mpi_launch_before_download(self, lookup, stderr):
+        for variable, value in (("OMPI_COMM_WORLD_SIZE", "1"), ("PMI_SIZE", "2"), ("PMIX_RANK", "0")):
+            with self.subTest(variable=variable), patch.dict(os.environ, {variable: value}, clear=True):
+                with self.assertRaises(SystemExit) as error:
+                    download_model.main(["sevennet"])
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn("without mpiexec", stderr.getvalue())
+        lookup.assert_not_called()
+
+    @patch.dict(sys.modules, {"mpi4py": None})
+    @patch.dict(os.environ, {"SLURM_JOB_ID": "123"}, clear=True)
     @patch("sys.stdout", new_callable=io.StringIO)
     @patch.object(download_model, "resolve_pretrained_checkpoint", return_value="/cache/model")
     def test_command_by_name_and_input(self, lookup, output):
