@@ -1,0 +1,7 @@
+# Shared by CI and the tutorial. Install the appropriate PyTorch build first.
+# Keep the existing CPU or CUDA build when resolving TorchSim's dependencies.
+torch==2.8.0
+torch-sim-atomistic==0.6.0
+nvalchemi-toolkit-ops==0.3.1
+warp-lang==1.11.1
+ase==3.29.0

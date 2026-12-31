@@ -9,9 +9,10 @@ Run these commands from the working copy prepared in Section 2 of the
 
 The beginner guide uses Python 3.12 with the versions in
 `requirements-sevennet.txt`. Install the CUDA build of PyTorch first.
-ASE and SevenNet are sufficient for the reference step. The separate
-`requirements-torchsim.txt` includes Orb for the [external scripts](../standalone/README.md).
-For SevenNet batching alone, use the [optional setup](#optional-gpu-acceleration) below.
+ASE and SevenNet are sufficient for the reference step. For batching,
+follow the [TorchSim setup](#batch-structures-with-torchsim) below.
+The [external scripts](../standalone/README.md) use a separate
+`requirements-torchsim.txt` that also installs Orb.
 
 ## Slurm
 
@@ -103,10 +104,12 @@ show why batching alone may give little benefit.
 
 ### Batch structures with TorchSim
 
-In the Python 3.12 environment from the beginner guide, run
+In the Python 3.12 environment from the beginner guide, use the supplied
+requirements file. It pins TorchSim and its dependencies so pip keeps your
+PyTorch 2.8.0 build.
 
 ```sh
-python -m pip install 'torch-sim-atomistic==0.6.0'
+python -m pip install -r requirements-torchsim-base.txt
 ```
 
 Add this table after the last relaxation stage in `input.toml`.

@@ -159,6 +159,7 @@ jobs:
   torchsim-reference:
     runs-on: ubuntu-22.04
     strategy:
+      fail-fast: false
       matrix:
         include:
           - solver: sevennet
@@ -179,10 +180,11 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y libopenmpi-dev openmpi-bin
         python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-        python -m pip install . ase==3.29.0 torch-sim-atomistic==0.6.0 '${{ matrix.package }}'
+        python -m pip install . -r examples/active_learning_umlp/requirements-torchsim-base.txt '${{ matrix.package }}'
     - name: Check batching and compare with ASE
       run: |
         python -m unittest -v tests.test_activelearn_torchsim tests.test_activelearn_mlip
+        if [ "${{ matrix.solver }}" = sevennet ]; then abics_download_model sevennet 7net-omni; fi
         if [ "${{ matrix.solver }}" = mace ]; then abics_download_model mace small; fi
         if [ "${{ matrix.solver }}" = orb ]; then abics_download_model orb; fi
         python tests/integration/check_torchsim.py "${{ matrix.solver }}"

@@ -261,9 +261,15 @@ Evaluating several structures at once with TorchSim
 
 By default, abICS uses ASE to evaluate one structure at a time. For SevenNet,
 MACE or Orb, you can use TorchSim to evaluate several structures together on one
-device. In a Python 3.12 environment with the solver and PyTorch installed,
-run ``python -m pip install torch-sim-atomistic==0.6.0``. For Orb, install
-``orb-models==0.7.0`` in the same environment. If you use ``orb-models==0.5.5``,
+device. Start with Python 3.12, the solver package and the PyTorch 2.8.0
+build for your CPU or GPU. From the root of the abICS checkout, install
+the tested versions together so pip keeps that PyTorch build.
+
+.. code-block:: sh
+
+   python -m pip install -r examples/active_learning_umlp/requirements-torchsim-base.txt
+
+For Orb, use ``orb-models==0.7.0``. If you use ``orb-models==0.5.5``,
 omit ``[mlref.batch]`` and use ASE. To enable batching, add the following table
 to the example above.
 

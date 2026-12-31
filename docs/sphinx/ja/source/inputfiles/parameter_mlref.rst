@@ -263,9 +263,15 @@ TorchSim で複数の構造をまとめて計算する
 
 デフォルトでは ASE で構造を 1 つずつ計算します. SevenNet, MACE, Orb では
 TorchSim を使い, 1 台のデバイスで複数の構造をまとめて計算できます.
-使用するソルバーと PyTorch をインストールした Python 3.12 の環境で
-``python -m pip install torch-sim-atomistic==0.6.0`` を実行します.
-Orb では同じ環境に ``orb-models==0.7.0`` をインストールしてください.
+Python 3.12 の環境に使用するソルバーと CPU または GPU に合った PyTorch 2.8.0 を用意します.
+インストール済みの PyTorch を維持するため, abICS リポジトリの最上位ディレクトリで
+次のコマンドを実行し, 検証済みの版をまとめてインストールしてください.
+
+.. code-block:: sh
+
+   python -m pip install -r examples/active_learning_umlp/requirements-torchsim-base.txt
+
+Orb では ``orb-models==0.7.0`` を使います.
 ``orb-models==0.5.5`` を使う場合は ``[mlref.batch]`` を省略し, ASE で計算してください.
 バッチ計算を有効にするには, 上の入力例に次の表を追加します.
 

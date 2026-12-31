@@ -9,8 +9,8 @@
 
 入門ガイドではPython 3.12と`requirements-sevennet.txt`に記載した版を使います。
 CUDA対応のPyTorchを先に入れてください。参照計算にはASEとSevenNetを使います。
-`requirements-torchsim.txt`には[外部スクリプト](../standalone/README.ja.md)用のOrbも含まれます。
-SevenNetでバッチ計算を行う場合は、下の[GPUでの高速化](#gpuでの高速化)に従ってください。
+バッチ計算を行う場合は、下の[TorchSimの設定](#torchsimで複数の構造をまとめて計算する)に従ってください。
+[外部スクリプト](../standalone/README.ja.md)用の`requirements-torchsim.txt`ではOrbもインストールします。
 
 ## Slurm
 
@@ -99,10 +99,11 @@ CUDAの確認を省略します。各段階の実行コマンドは同じです�
 
 ### TorchSimで複数の構造をまとめて計算する
 
-入門ガイドで準備したPython 3.12環境で次を実行します。
+入門ガイドで準備したPython 3.12環境で次を実行します。インストール済みの
+PyTorch 2.8.0を維持できるように、同梱のファイルでTorchSimと依存パッケージの版を指定しています。
 
 ```sh
-python -m pip install 'torch-sim-atomistic==0.6.0'
+python -m pip install -r requirements-torchsim-base.txt
 ```
 
 `input.toml`の最後の緩和段階の後に次を追加します。
