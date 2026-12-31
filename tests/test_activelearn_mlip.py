@@ -150,6 +150,15 @@ class TestNativeReferences(unittest.TestCase):
             self.step()
         self.assertEqual(len(self.seen), 2)
 
+    def test_ase_restart_checks_accelerator_version(self):
+        self.options.update(device="cuda", accelerator="cueq")
+        with patch.object(mlip, "accelerator_versions", return_value={"cuequivariance": "1"}) as versions:
+            self.fail_second()
+            versions.return_value = {"cuequivariance": "2"}
+            with self.assertRaisesRegex(ValueError, "Incompatible"):
+                self.step()
+            self.assertEqual(len(self.seen), 2)
+
     def test_damaged_result_is_recomputed(self):
         self.fail_second()
         Path("AL0/0/input0/baseinput0/result.json").unlink()

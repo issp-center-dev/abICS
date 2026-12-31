@@ -289,21 +289,17 @@ TorchSim を使い, 1 台のデバイスで複数の構造をまとめて計算�
 を省略して ASE を使います. 数値精度や最適化の経路の違いにより, 緩和後のエネルギーが
 ASE と異なることがあります.
 
-SevenNet の高速化 (任意)
-"""""""""""""""""""""""""""""""
+SevenNet と MACE の GPU 高速化 (任意)
+""""""""""""""""""""""""""""""""""""""""""""""""""""
 
-CUDA 環境では, `SevenNet が対応するアクセラレータ <https://sevennet.readthedocs.io/en/stable/user_guide/accelerator.html>`_
-を 1 つ選んでインストールし, 有効にできます. 例えば SevenNet 0.13.0 と
-CUDA 12 版の PyTorch を使う場合, ``sevenn[cueq12]==0.13.0`` をインストールして
-次のように実行します.
+上の MACE の例で cuEquivariance を使うには, 対応するパッケージをインストールし,
+``[mlref.solver]`` の ``device = "cuda"`` の直後に ``accelerator = "cueq"`` を追加します.
+最初の緩和ステージより前に記述してください. ``[mlref.batch]`` の有無にかかわらず使えます.
 
-.. code-block:: console
-
-   $ export SEVENNET_ENABLE_CUEQ=1
-   $ abics_mlref input.toml
-
-OpenEquivariance の場合は代わりに ``SEVENNET_ENABLE_OEQ=1``,
-FlashTP の場合は ``SEVENNET_ENABLE_FLASH=1`` を設定してください.
-どれも設定しなければ標準の計算方法を使います. この設定は ASE と TorchSim の
-どちらで SevenNet の参照計算を行う場合にも有効です. 初回はカーネルのコンパイルに
-数分かかる場合があります. 実際に使う構造で計算時間を比較してバッチサイズを決めてください.
+SevenNet では ``"oeq"`` と ``"flash"`` も選択できます.
+`SevenNet のインストール手順 <https://sevennet.readthedocs.io/en/stable/user_guide/accelerator.html>`_
+と :doc:`parameter_solver` の ``accelerator`` を参照してください.
+例えば SevenNet 0.13.0 と CUDA 12 版の PyTorch を使う場合は
+``sevenn[cueq12]==0.13.0`` をインストールし, ``accelerator = "cueq"`` を指定します.
+初回はコンパイルに数分かかる場合があります. 計算済みの参照データを再利用するには,
+同じアクセラレータとバージョンを使ってください.

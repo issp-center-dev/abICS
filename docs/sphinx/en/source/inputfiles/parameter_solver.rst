@@ -281,6 +281,35 @@ Keywords
    **Description :**
    Device on which the model is evaluated (e.g. ``"cpu"``, ``"cuda"``). The default value is "cpu".
 
+-  ``accelerator`` (optional)
+
+   Choose the GPU kernels separately in ``[sampling.solver]``, each
+   ``[[observer.solver]]``, and ``[mlref.solver]``. The same option works
+   with ASE and with TorchSim reference batches.
+
+   - ``"none"`` uses the standard kernels.
+   - ``"cueq"`` uses cuEquivariance with SevenNet or MACE.
+   - ``"oeq"`` (OpenEquivariance) and ``"flash"`` (FlashTP) require SevenNet.
+
+   To enable an accelerator, install the corresponding package and set
+   ``device = "cuda"`` in the same solver section. For example, to run
+   SevenNet with FlashTP during sampling, use
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "sevennet"
+      device = "cuda"
+      accelerator = "flash"
+      relax = false
+      perturb = 0.0
+
+   If you omit ``accelerator``, abICS uses the standard kernels unless you set
+   ``SEVENNET_ENABLE_CUEQ=1``, ``SEVENNET_ENABLE_OEQ=1``, or ``SEVENNET_ENABLE_FLASH=1``
+   for SevenNet. These variables affect every SevenNet solver in the process.
+   Unset them to choose different accelerators per solver. Conflicting settings
+   or an unavailable accelerator stop the calculation.
+
 -  ``run_scheme``
 
    **Format :** str

@@ -23,6 +23,7 @@ import os.path
 
 from mace.calculators import MACECalculator
 
+from .accelerator import build_calculator
 from .ase_model import ASEModelSolver
 from .pretrained import resolve_pretrained_checkpoint
 
@@ -46,6 +47,7 @@ class MaceSolver(ASEModelSolver):
                 self.model = resolve_pretrained_checkpoint("mace", self.pretrained)
             else:
                 self.model = self.checkpoint or os.path.join(base_input_dir, "deployed.model")
-            self.calculator = MACECalculator(
-                model_paths=[self.model], device=self.device, default_dtype="float64"
+            self.calculator = build_calculator(
+                MACECalculator, self.accelerator, model_paths=[self.model],
+                device=self.device, default_dtype="float64",
             )

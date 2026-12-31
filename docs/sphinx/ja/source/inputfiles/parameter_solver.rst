@@ -342,6 +342,36 @@
    **説明 :**
    モデルの評価に用いるデバイスを指定します (例: ``"cpu"``, ``"cuda"``). デフォルト値 = "cpu".
 
+-  ``accelerator`` (省略可)
+
+   ``[sampling.solver]``, 各 ``[[observer.solver]]``, ``[mlref.solver]`` で
+   GPU の計算カーネルを個別に選択できます. ASE と TorchSim のバッチ参照計算で
+   共通の設定です.
+
+   - ``"none"`` は標準のカーネルを使います.
+   - ``"cueq"`` は SevenNet または MACE で cuEquivariance を使います.
+   - ``"oeq"`` (OpenEquivariance) と ``"flash"`` (FlashTP) は SevenNet 専用です.
+
+   高速化するには, 対応するパッケージをインストールし, 同じソルバーのセクションに
+   ``device = "cuda"`` を指定します. 例えば, サンプリングで SevenNet と FlashTP を
+   使う場合は次のように設定します.
+
+   .. code-block:: toml
+
+      [sampling.solver]
+      type = "sevennet"
+      device = "cuda"
+      accelerator = "flash"
+      relax = false
+      perturb = 0.0
+
+   ``accelerator`` を省略すると標準のカーネルを使います. ただし, SevenNet では
+   ``SEVENNET_ENABLE_CUEQ=1``, ``SEVENNET_ENABLE_OEQ=1``, ``SEVENNET_ENABLE_FLASH=1``
+   のいずれかが設定されていれば, その設定を使います. これらの環境変数は同じプロセス内の
+   すべての SevenNet ソルバーに適用されます. ソルバーごとに異なる設定を使う場合は
+   環境変数を解除してください. 設定が矛盾する場合や指定したアクセラレータが使えない場合は
+   エラーで停止します.
+
 -  ``run_scheme``
 
    **形式 :** str型

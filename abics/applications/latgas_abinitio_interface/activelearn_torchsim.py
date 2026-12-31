@@ -1,6 +1,5 @@
 """Optional TorchSim backend for integrated MLIP reference calculations."""
 
-import os
 from importlib.metadata import version
 
 import numpy as np
@@ -12,6 +11,8 @@ from torch_sim.optimizers import (
     bfgs_init, bfgs_step, fire_init, fire_step, lbfgs_init, lbfgs_step,
 )
 from torch_sim.optimizers.cell_filters import CellFilter
+
+from .accelerator import accelerator_versions, build_calculator
 
 
 def _optimizer(stage):
@@ -50,43 +51,11 @@ class TorchSimBatch:
             package, precision = "mace-torch", "float64"
         self.info = {"backend": "torchsim", "version": version("torch-sim-atomistic"),
                      package: version(package), "dtype": precision}
-        if package == "sevenn":
-            self._sevennet_accelerator(device)
+        self.info.update(accelerator_versions(params))
         self.stats = {"max_systems": 0, "forward_calls": 0}
 
-    def _sevennet_accelerator(self, device):
-        # SevenNetCalculator reads these variables itself. SevenNetModel
-        # requires explicit flags. Include the selected kernel in restart checks.
-        enabled = [key for key in ("CUEQ", "OEQ", "FLASH")
-                   if os.getenv(f"SEVENNET_ENABLE_{key}") == "1"]
-        if not enabled:
-            return
-        if len(enabled) != 1 or device.type != "cuda":
-            raise ValueError("Select only one SevenNet accelerator and use a CUDA device")
-        key = enabled[0]
-        try:
-            if key == "CUEQ":
-                import cuequivariance_ops_torch
-                import cuequivariance_torch
-
-                self.info["cuequivariance"] = cuequivariance_torch.__version__
-                self.info["cuequivariance_ops"] = cuequivariance_ops_torch.__version__
-            elif key == "FLASH":
-                import flashTP_e3nn
-
-                self.info["flashTP"] = flashTP_e3nn.__version__
-            else:
-                from sevenn.nn.oeq_helper import is_oeq_available
-
-                if not is_oeq_available():
-                    raise ImportError("OpenEquivariance is unavailable")
-                self.info["openequivariance"] = version("openequivariance")
-        except ImportError as exc:
-            raise ValueError(f"Install the SevenNet accelerator or unset SEVENNET_ENABLE_{key}") from exc
-        self.options[f"enable_{key.lower()}"] = True
-
     def load(self, path):
-        self.model = self.adapter(model=str(path), **self.options)
+        self.model = build_calculator(self.adapter, self.params.accelerator, model=str(path), **self.options)
         self.device, self.dtype = self.model.device, self.model.dtype
 
     def __call__(self, state):

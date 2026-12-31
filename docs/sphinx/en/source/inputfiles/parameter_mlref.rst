@@ -289,21 +289,16 @@ whole atoms, set ``relax_cell = false``. For partial Cartesian constraints
 or CHGNet, omit ``[mlref.batch]`` to use ASE. Differences in arithmetic
 and optimizer trajectories can lead to different relaxed energies.
 
-Optional SevenNet acceleration
-""""""""""""""""""""""""""""""""""""
+Optional GPU acceleration for SevenNet and MACE
+""""""""""""""""""""""""""""""""""""""""""""""""""""
 
-On a CUDA device, you can enable one of the
-`SevenNet accelerators <https://sevennet.readthedocs.io/en/stable/user_guide/accelerator.html>`_
-after installing it. For instance, with SevenNet 0.13.0 and a CUDA 12 build
-of PyTorch, install ``sevenn[cueq12]==0.13.0`` and run
+For the MACE example above, install cuEquivariance and add
+``accelerator = "cueq"`` to ``[mlref.solver]`` alongside ``device = "cuda"``,
+before the first relaxation stage. This works with or without ``[mlref.batch]``.
 
-.. code-block:: console
-
-   $ export SEVENNET_ENABLE_CUEQ=1
-   $ abics_mlref input.toml
-
-For OpenEquivariance or FlashTP, use ``SEVENNET_ENABLE_OEQ=1`` or
-``SEVENNET_ENABLE_FLASH=1`` instead. Leave all three unset to use the
-default kernels. These variables apply to both SevenNet reference paths.
-Keep in mind that the first calculation may spend several minutes compiling
-kernels. Compare timings on your own structures before choosing a batch size.
+SevenNet also supports ``"oeq"`` and ``"flash"``. See the
+`SevenNet installation guide <https://sevennet.readthedocs.io/en/stable/user_guide/accelerator.html>`_
+and the ``accelerator`` option in :doc:`parameter_solver`. For example, with
+SevenNet 0.13.0 and a CUDA 12 build of PyTorch, install ``sevenn[cueq12]==0.13.0``
+and use ``accelerator = "cueq"``. Initial compilation may take several minutes.
+Keep the accelerator and its version unchanged to reuse completed reference calculations.

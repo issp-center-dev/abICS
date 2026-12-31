@@ -83,23 +83,22 @@ class TestTorchSim(unittest.TestCase):
             self.assertLess(log[1]["fmax"], 0.02)
 
     def test_accelerator_selection(self):
-        import os
         import sys
         from types import SimpleNamespace
         from unittest.mock import patch
 
-        import torch
+        from abics.applications.latgas_abinitio_interface import activelearn_torchsim as backend
 
-        self.batch.options = {}
-        self.batch.info = {}
-        modules = dict(cuequivariance_torch=SimpleNamespace(__version__="0.9.1"),
-                       cuequivariance_ops_torch=SimpleNamespace(__version__="0.9.1"))
-        with patch.dict(os.environ, {"SEVENNET_ENABLE_CUEQ": "1"}, clear=True), patch.dict(sys.modules, modules):
-            with self.assertRaisesRegex(ValueError, "CUDA"):
-                self.batch._sevennet_accelerator(torch.device("cpu"))
-            self.batch._sevennet_accelerator(torch.device("cuda"))
-            self.assertTrue(self.batch.options["enable_cueq"])
-            self.assertEqual(self.batch.info["cuequivariance"], "0.9.1")
-            os.environ["SEVENNET_ENABLE_OEQ"] = "1"
-            with self.assertRaisesRegex(ValueError, "only one"):
-                self.batch._sevennet_accelerator(torch.device("cuda"))
+        def adapter(model, enable_cueq=False, **kwargs):
+            self.assertTrue(enable_cueq)
+            return SimpleNamespace(device=kwargs["device"], dtype=kwargs["dtype"])
+
+        p = ALParams.from_dict(dict(type="mace", device="cuda", accelerator="cueq"))
+        info = {"cuequivariance": "0.9.1"}
+        with patch.dict(sys.modules, {"torch_sim.models.mace": SimpleNamespace(MaceModel=adapter)}), \
+                patch.object(backend.torch.cuda, "device_count", return_value=1), \
+                patch.object(backend, "version", return_value="test"), \
+                patch.object(backend, "accelerator_versions", return_value=info):
+            batch = backend.TorchSimBatch(p)
+            batch.load("checkpoint")
+            self.assertEqual(batch.info["cuequivariance"], "0.9.1")

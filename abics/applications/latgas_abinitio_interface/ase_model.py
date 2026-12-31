@@ -28,6 +28,7 @@ from collections import namedtuple
 from pymatgen.core import Structure
 from ase import Atoms
 
+from .accelerator import accelerator_versions
 from .base_solver import SolverBase
 from .params import ALParams, DFTParams
 from .util import relax_ase_atoms
@@ -121,6 +122,7 @@ class ASEModelSolver(SolverBase):
             self.device = device
             self.pretrained = pretrained
             self.checkpoint = checkpoint
+            self.accelerator = None
 
         def from_directory(self, base_input_dir):
             """Initialize the solver-specific ASE calculator."""
@@ -211,7 +213,8 @@ class ASEModelSolver(SolverBase):
 
     @classmethod
     def create(cls, params: ALParams | DFTParams, **model_options):
-        return cls(
+        accelerator_versions(params)
+        solver = cls(
             params.ignore_species, params.use_pretrained, params.relax,
             params.fmax, params.device,
             relax_cell=params.relax_cell, max_steps=params.max_steps,
@@ -220,3 +223,5 @@ class ASEModelSolver(SolverBase):
             pretrained=params.pretrained, checkpoint=params.checkpoint,
             **model_options,
         )
+        solver.input.accelerator = params.accelerator
+        return solver

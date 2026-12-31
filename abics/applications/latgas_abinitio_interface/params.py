@@ -19,6 +19,7 @@ import os
 from dataclasses import dataclass, field, fields
 
 from ...util import expand_path, expand_cmd_path
+from .accelerator import select_accelerator
 
 
 MLIP_SOLVERS = ("sevennet", "mace", "chgnet")
@@ -111,6 +112,7 @@ class DFTParams:
         self.pretrained = None
         self.checkpoint = None
         self.modal = None
+        self.accelerator = None
 
     @classmethod
     def from_dict(cls, d):
@@ -156,16 +158,17 @@ class DFTParams:
         params.max_steps = d.get("max_steps", params.max_steps)
         params.optimizer = d.get("optimizer", params.optimizer)
         params.optimizer_options = d.get("optimizer_options", params.optimizer_options)
+        params.device = d.get("device", "cpu")
         if params.solver.lower() in MLIP_SOLVERS + ("orb",):
             params._read_model_settings(d)
             if params.relax:
                 params._read_relaxation(d)
-        params.device = d.get("device", "cpu")
         params.properties = d
 
         return params
 
     def _read_model_settings(self, d):
+        self.accelerator = select_accelerator(self.solver.lower(), d.get("accelerator"), self.device)
         sevennet = self.solver.lower() == "sevennet"
         for key in ("use_pretrained", "relax", "relax_cell"):
             if not isinstance(getattr(self, key), bool):

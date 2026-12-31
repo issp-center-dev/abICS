@@ -27,6 +27,7 @@ import os.path
 
 from sevenn.sevennet_calculator import SevenNetCalculator
 
+from .accelerator import build_calculator
 from .ase_model import ASEModelSolver
 from .params import ALParams, DFTParams
 from .pretrained import resolve_pretrained_checkpoint
@@ -83,4 +84,6 @@ class SevennetSolver(ASEModelSolver):
             else:
                 model = self.checkpoint or os.path.join(base_input_dir, "deployed.pth")
             options = {"modal": self.modal} if self.modal is not None else {}
-            self.calculator = SevenNetCalculator(model=model, device=self.device, **options)
+            self.calculator = build_calculator(
+                SevenNetCalculator, self.accelerator, model=model, device=self.device, **options
+            )

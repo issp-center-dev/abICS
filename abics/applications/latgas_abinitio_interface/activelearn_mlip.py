@@ -16,6 +16,7 @@ from pymatgen.core import Structure
 
 from . import activelearn as al
 from .activelearn_integrated import DONE_MARKER, TaskResult
+from .accelerator import accelerator_versions
 from .base_solver import create_solver
 from .pretrained import resolve_pretrained_checkpoint
 
@@ -101,6 +102,8 @@ class MLIPReferences:
         self.batch = _batch_backend(params, config) if batch_size else None
         if self.batch:
             self.settings["model"]["batch"] = self.batch.info
+        elif params.accelerator:
+            self.settings["model"]["accelerator"] = accelerator_versions(params)
         self.solver = None
 
     def close(self):
