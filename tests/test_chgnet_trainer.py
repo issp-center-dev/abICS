@@ -179,6 +179,86 @@ class TestCHGNetTrainer(unittest.TestCase):
         self.assertFalse(trainer.is_trained)
         self.assertFalse(Path("train/chgnet_out").exists())
 
+    def test_epochs_must_be_a_positive_integer(self):
+        for value in (0, -1, True, False, 1.0, "1", None):
+            with self.subTest(epochs=value):
+                self.config["epochs"] = value
+                with self.assertRaisesRegex(ValueError, "epochs must be a positive integer"):
+                    self.generate()
+
+    def test_training_requires_one_fresh_best_energy_checkpoint(self):
+        from chgnet.trainer import Trainer
+
+        self.config.update(finetuning=False, fit_atomref=False)
+        stale = Path("template/chgnet_out/bestE_old.pth.tar")
+        stale.parent.mkdir()
+        stale.write_bytes(b"stale")
+        for contents, error in [
+            ([], "found 0"),
+            ([b""], "nonempty"),
+            ([b"first", b"second"], "found 2"),
+        ]:
+            with self.subTest(contents=contents):
+                trainer = self.generate()
+
+                def save(*args, save_dir, **kwargs):
+                    output = Path(save_dir)
+                    self.assertFalse(output.exists())
+                    output.mkdir()
+                    (output / "bestE_log.txt").touch()
+                    (output / "bestF_epoch0.pth.tar").touch()
+                    for i, data in enumerate(contents):
+                        (output / f"bestE_epoch{i}.pth.tar").write_bytes(data)
+
+                with patch.object(Trainer, "train", save):
+                    with self.assertRaisesRegex(RuntimeError, error):
+                        trainer.train()
+                self.assertFalse(trainer.is_trained)
+                self.assertEqual(stale.read_bytes(), b"stale")
+
+    def test_deployment_rechecks_checkpoint_and_failed_retry(self):
+        from chgnet.trainer import Trainer
+
+        self.config.update(finetuning=False, fit_atomref=False)
+        trainer = self.generate()
+        cwd = Path.cwd()
+        train = Path("nested/train")
+        trainer.train(train)
+        trainer.new_baseinput("baseinput", train)
+        self.assertEqual(Path.cwd(), cwd)
+
+        (checkpoint,) = (train / "chgnet_out").glob("bestE_*.pth.tar")
+        deployed = Path("baseinput/deployed.pth.tar")
+        config = Path("baseinput/input.yaml")
+        self.assertEqual(deployed.read_bytes(), checkpoint.read_bytes())
+        deployed.write_bytes(b"previous model")
+        config.write_text("previous config")
+        with self.assertRaisesRegex(ValueError, "training directory"):
+            trainer.new_baseinput("baseinput", "another_train")
+        extra = checkpoint.with_name("bestE_extra.pth.tar")
+        extra.write_bytes(b"extra")
+        with self.assertRaisesRegex(RuntimeError, "found 2"):
+            trainer.new_baseinput("baseinput", train)
+        extra.unlink()
+        checkpoint.write_bytes(b"replacement")
+        with self.assertRaisesRegex(RuntimeError, "changed since training"):
+            trainer.new_baseinput("baseinput", train)
+        checkpoint.unlink()
+        with self.assertRaisesRegex(RuntimeError, "found 0"):
+            trainer.new_baseinput("baseinput", train)
+
+        trainer.generate_run()
+        trainer.generate_wait()
+        with patch.object(Trainer, "train", side_effect=RuntimeError("training failed")):
+            with self.assertRaisesRegex(RuntimeError, "training failed"):
+                trainer.train(train)
+        self.assertFalse(trainer.is_trained)
+        with self.assertRaisesRegex(RuntimeError, "have to train"):
+            trainer.new_baseinput("baseinput", train)
+        self.assertEqual(deployed.read_bytes(), b"previous model")
+        self.assertEqual(config.read_text(), "previous config")
+        self.assertEqual(Path.cwd(), cwd)
+
     def test_one_epoch(self):
         import torch
         from chgnet.model.model import CHGNet

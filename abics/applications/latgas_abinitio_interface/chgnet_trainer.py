@@ -23,6 +23,7 @@ import logging
 import os
 import pathlib
 import shutil
+import stat
 import time
 from typing import Dict, Sequence
 
@@ -95,6 +96,22 @@ def _fit_atomref(model, train_loader, *, finetuning):
         )
 
 
+def _best_checkpoint(train_dir):
+    """Identify the single validation-best energy checkpoint for this run."""
+    output = train_dir / "chgnet_out"
+    matches = list(output.glob("bestE_*.pth.tar"))
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"Expected exactly one CHGNet bestE_*.pth.tar in {output}, "
+            f"found {len(matches)}"
+        )
+    path = matches[0]
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or not info.st_size:
+        raise RuntimeError(f"Expected a nonempty CHGNet checkpoint file at {path}")
+    return path, (info.st_ino, info.st_size, info.st_mtime_ns)
+
+
 class CHGNetTrainer(TrainerBase):
     def __init__(
         self,
@@ -130,6 +147,9 @@ class CHGNetTrainer(TrainerBase):
         yaml_file = os.path.join(train_inputdir, "input.yaml")
         with open(yaml_file, "r") as f:
             self.chgnet_params.update(yaml.safe_load(f))
+        epochs = self.chgnet_params["epochs"]
+        if type(epochs) is not int or epochs <= 0:
+            raise ValueError("epochs must be a positive integer")
         if not isinstance(self.chgnet_params["finetuning"], bool):
             raise ValueError("finetuning must be a boolean")
         self.chgnet_params.setdefault("fit_atomref", not self.chgnet_params["finetuning"])
@@ -174,12 +194,21 @@ class CHGNetTrainer(TrainerBase):
         if not self.is_prepared:
             raise RuntimeError(f"{self.generate_outputdir}")
 
-    def train(self, train_dir = "train"):
+    def train(self, train_dir="train"):
+        self.is_trained = False
         if not self.is_prepared:
             raise RuntimeError("you have to prepare the trainer before training!")
-        if os.path.exists(train_dir):
+        train_dir = pathlib.Path(train_dir).absolute()
+        if train_dir.exists():
             shutil.rmtree(train_dir)
-        shutil.copytree(self.train_inputdir, train_dir)
+        # CHGNet reloads and rewrites bestE files when evaluating the test set.
+        # Never let it see checkpoints left in the training template.
+        template = pathlib.Path(self.train_inputdir)
+        shutil.copytree(
+            template,
+            train_dir,
+            ignore=lambda src, _: ["chgnet_out"] if pathlib.Path(src) == template else [],
+        )
         data_path = os.path.join(train_dir, "structure.xyz")
         os.rename(os.path.join(self.generate_outputdir, "structure.xyz"), data_path)
 
@@ -237,17 +266,20 @@ class CHGNetTrainer(TrainerBase):
             save_dir=os.path.join(train_dir, "chgnet_out"),
             train_composition_model=False,
         )
+        self.train_dir = train_dir.resolve()
+        self.checkpoint, self.checkpoint_stamp = _best_checkpoint(self.train_dir)
         self.is_trained = True
 
-    def new_baseinput(self, baseinput_dir, train_dir = "train"):
+    def new_baseinput(self, baseinput_dir, train_dir="train"):
         if not self.is_trained:
             raise RuntimeError("you have to train before getting results!")
+        if pathlib.Path(train_dir).resolve() != self.train_dir:
+            raise ValueError(f"Expected the CHGNet training directory {self.train_dir}")
+        checkpoint, stamp = _best_checkpoint(self.train_dir)
+        if checkpoint != self.checkpoint or stamp != self.checkpoint_stamp:
+            raise RuntimeError(f"CHGNet checkpoint changed since training: {self.checkpoint}")
 
-        baseinput = str(pathlib.Path(baseinput_dir).resolve())
-        os.makedirs(baseinput, exist_ok=True)
-        shutil.copy(os.path.join(train_dir,"input.yaml"),baseinput)
-        os.chdir(train_dir)
-        # Search for bestE_*.pth.tar in the chgnet_out directory and copy the 0th as deployed.pth.tar
-        bestE_files = [f for f in os.listdir("chgnet_out") if f.startswith("bestE")]
-        shutil.copy(os.path.join("chgnet_out",bestE_files[0]),os.path.join(baseinput,"deployed.pth.tar"))
-        os.chdir(pathlib.Path(os.getcwd()).parent)
+        baseinput = pathlib.Path(baseinput_dir)
+        baseinput.mkdir(parents=True, exist_ok=True)
+        shutil.copy(checkpoint, baseinput / "deployed.pth.tar")
+        shutil.copy(self.train_dir / "input.yaml", baseinput)
