@@ -1,0 +1,7 @@
+abics.scripts.download\_model module
+====================================
+
+.. automodule:: abics.scripts.download_model
+   :members:
+   :undoc-members:
+   :show-inheritance:

@@ -1,0 +1,7 @@
+abics.applications.latgas\_abinitio\_interface.pretrained module
+================================================================
+
+.. automodule:: abics.applications.latgas_abinitio_interface.pretrained
+   :members:
+   :undoc-members:
+   :show-inheritance:

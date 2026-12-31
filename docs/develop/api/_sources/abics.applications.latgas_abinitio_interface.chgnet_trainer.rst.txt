@@ -1,0 +1,7 @@
+abics.applications.latgas\_abinitio\_interface.chgnet\_trainer module
+=====================================================================
+
+.. automodule:: abics.applications.latgas_abinitio_interface.chgnet_trainer
+   :members:
+   :undoc-members:
+   :show-inheritance:

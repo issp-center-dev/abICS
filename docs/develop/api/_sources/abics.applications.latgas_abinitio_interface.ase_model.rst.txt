@@ -1,0 +1,7 @@
+abics.applications.latgas\_abinitio\_interface.ase\_model module
+================================================================
+
+.. automodule:: abics.applications.latgas_abinitio_interface.ase_model
+   :members:
+   :undoc-members:
+   :show-inheritance:

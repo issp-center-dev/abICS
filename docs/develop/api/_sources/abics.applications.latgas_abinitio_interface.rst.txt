@@ -11,10 +11,15 @@ Submodules
    abics.applications.latgas_abinitio_interface.aenet
    abics.applications.latgas_abinitio_interface.aenet_pylammps
    abics.applications.latgas_abinitio_interface.aenet_trainer
+   abics.applications.latgas_abinitio_interface.ase_model
    abics.applications.latgas_abinitio_interface.base_solver
    abics.applications.latgas_abinitio_interface.base_trainer
+   abics.applications.latgas_abinitio_interface.chgnet
+   abics.applications.latgas_abinitio_interface.chgnet_trainer
    abics.applications.latgas_abinitio_interface.default_observer
    abics.applications.latgas_abinitio_interface.defect
+   abics.applications.latgas_abinitio_interface.mace
+   abics.applications.latgas_abinitio_interface.mace_trainer
    abics.applications.latgas_abinitio_interface.map2perflat
    abics.applications.latgas_abinitio_interface.mlip_3
    abics.applications.latgas_abinitio_interface.mlip_3_trainer
@@ -23,9 +28,13 @@ Submodules
    abics.applications.latgas_abinitio_interface.nequip
    abics.applications.latgas_abinitio_interface.nequip_trainer
    abics.applications.latgas_abinitio_interface.openmx
+   abics.applications.latgas_abinitio_interface.orb
    abics.applications.latgas_abinitio_interface.params
+   abics.applications.latgas_abinitio_interface.pretrained
    abics.applications.latgas_abinitio_interface.qe
    abics.applications.latgas_abinitio_interface.run_base_mpi
+   abics.applications.latgas_abinitio_interface.sevennet
+   abics.applications.latgas_abinitio_interface.sevennet_trainer
    abics.applications.latgas_abinitio_interface.user_function_solver
    abics.applications.latgas_abinitio_interface.util
    abics.applications.latgas_abinitio_interface.vasp

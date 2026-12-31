@@ -35,8 +35,10 @@
   <section id="sampling-using-other-machine-learning-models">
 <span id="tutorial-nequip"></span><h1><span class="section-number">4.5. </span>Sampling using other machine learning models<a class="headerlink" href="#sampling-using-other-machine-learning-models" title="Link to this heading">¶</a></h1>
 <p>In abICS, in addition to the aenet, it is possible to perform sampling using
-other machine learning models such as NequIP, Allegro, and MLIP-3.
-This section explains how to train and sample using each model.</p>
+other machine learning models such as NequIP, Allegro, MLIP-3, SevenNet, MACE, CHGNet, and Orb.
+This section explains how to train and sample using each model.
+Example input files for each model (<code class="docutils literal notranslate"><span class="pre">input-&lt;model&gt;.toml</span></code> and the input directory for training)
+are in <code class="docutils literal notranslate"><span class="pre">examples/active_learning_qe/</span></code>.</p>
 <section id="sampling-with-nequip">
 <h2><span class="section-number">4.5.1. </span>Sampling with NequIP<a class="headerlink" href="#sampling-with-nequip" title="Link to this heading">¶</a></h2>
 <section id="installation-of-nequip">
@@ -309,6 +311,463 @@ alpha_moment_mapping = {0, 4, 5, 6, 7}
 </pre></div>
 </div>
 <p>The procedure of model learning and sampling is the same as aenet.</p>
+</section>
+</section>
+<section id="setting-up-python-for-sevennet-mace-or-chgnet">
+<span id="mlip-environments"></span><h2><span class="section-number">4.5.4. </span>Setting up Python for SevenNet, MACE or CHGNet<a class="headerlink" href="#setting-up-python-for-sevennet-mace-or-chgnet" title="Link to this heading">¶</a></h2>
+<p>Choose one model to start with. SevenNet 0.13.0 requires <code class="docutils literal notranslate"><span class="pre">e3nn&gt;=0.5.0</span></code>,
+while MACE 0.3.17 requires <code class="docutils literal notranslate"><span class="pre">e3nn==0.4.4</span></code>. Use separate Python environments
+if you want to try both.</p>
+<p>First check the MPI requirements in <a class="reference internal" href="../install/install.html"><span class="doc">Prerequisites</span></a>. From the root
+of the abICS source tree, create an environment for your model. This example
+uses Python 3.12 and SevenNet. For MACE or CHGNet, replace <code class="docutils literal notranslate"><span class="pre">abics-sevennet</span></code>
+with <code class="docutils literal notranslate"><span class="pre">abics-mace</span></code> or <code class="docutils literal notranslate"><span class="pre">abics-chgnet</span></code> in the first two commands.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python3.12<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>~/abics-sevennet
+$<span class="w"> </span><span class="nb">source</span><span class="w"> </span>~/abics-sevennet/bin/activate
+$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>.
+</pre></div>
+</div>
+<p>For GPU runs, install a PyTorch build compatible with your GPU and driver
+before installing the model package. See the <a class="reference external" href="https://pytorch.org/get-started/locally/">PyTorch installation guide</a> and
+<a class="reference external" href="https://pytorch.org/get-started/previous-versions/">previous versions</a>.
+The SevenNet and MACE examples below use <code class="docutils literal notranslate"><span class="pre">torch&lt;2.16</span></code> because they
+depend on <code class="docutils literal notranslate"><span class="pre">torch.jit.script</span></code>. We tested all three models with Python 3.12
+and PyTorch 2.8.0.</p>
+<p>Run the installation commands in the section for your chosen model.
+Use the same environment for training and sampling. In a new shell, run
+the <code class="docutils literal notranslate"><span class="pre">source</span></code> command again to activate it.</p>
+</section>
+<section id="sampling-with-sevennet">
+<h2><span class="section-number">4.5.5. </span>Sampling with SevenNet<a class="headerlink" href="#sampling-with-sevennet" title="Link to this heading">¶</a></h2>
+<section id="installation-of-sevennet">
+<h3>Installation of SevenNet<a class="headerlink" href="#installation-of-sevennet" title="Link to this heading">¶</a></h3>
+<p>In the <a class="reference internal" href="#mlip-environments"><span class="std std-ref">environment you prepared</span></a>, install the tested
+version of SevenNet and check that abICS can load the solver.
+The package includes the default pretrained model, <code class="docutils literal notranslate"><span class="pre">7net-0</span></code>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"torch&lt;2.16"</span><span class="w"> </span><span class="nv">sevenn</span><span class="o">==</span><span class="m">0</span>.13.0
+$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>check
+$<span class="w"> </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"from abics.applications.latgas_abinitio_interface.sevennet import SevennetSolver"</span>
+</pre></div>
+</div>
+</section>
+<section id="using-a-pretrained-model">
+<h3>Using a pretrained model<a class="headerlink" href="#using-a-pretrained-model" title="Link to this heading">¶</a></h3>
+<p>With SevenNet, sampling can be performed with a pretrained model,
+in addition to training a model first and then sampling with it.</p>
+<p>To use a pretrained model, set the <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> section as follows.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'sevennet'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+</pre></div>
+</div>
+<p>SevenNet uses <code class="docutils literal notranslate"><span class="pre">&quot;7net-0&quot;</span></code> by default. Use <code class="docutils literal notranslate"><span class="pre">pretrained</span></code> to select a different model.
+For a multi-fidelity model, use <code class="docutils literal notranslate"><span class="pre">modal</span></code> to choose the reference method.
+For example, add these lines to <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> to predict PBE energies.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"7net-mf-0"</span>
+<span class="n">modal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"PBE"</span>
+</pre></div>
+</div>
+<p>To predict r²SCAN energies with the same model, set <code class="docutils literal notranslate"><span class="pre">modal</span> <span class="pre">=</span> <span class="pre">&quot;R2SCAN&quot;</span></code>.</p>
+<p>The default model is ready to use. For a model that SevenNet does not ship,
+such as <code class="docutils literal notranslate"><span class="pre">7net-omat</span></code>, set <code class="docutils literal notranslate"><span class="pre">pretrained</span> <span class="pre">=</span> <span class="pre">&quot;7net-omat&quot;</span></code> and omit <code class="docutils literal notranslate"><span class="pre">modal</span></code>.
+Before submitting your job, run the following command once on the login node
+in the same Python environment as your job, without <code class="docutils literal notranslate"><span class="pre">mpiexec</span></code>.</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>abics_download_model<span class="w"> </span>sevennet<span class="w"> </span>7net-omat
+</pre></div>
+</div>
+<p>You can also run <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> to prepare the models
+selected in <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> and any <code class="docutils literal notranslate"><span class="pre">[[observer.solver]]</span></code> sections.
+SevenNet stores models in its package directory or <code class="docutils literal notranslate"><span class="pre">~/.cache/sevennet</span></code>.
+Check that the printed path is readable on every compute node.
+<code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code> and <code class="docutils literal notranslate"><span class="pre">abics_postproc</span></code> stop if a model is missing.
+Neither command downloads models.</p>
+<p>By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
+To optimize the cell shape and volume too, add <code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">true</span></code> to <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code>.
+By default, BFGS has up to 500 steps (<code class="docutils literal notranslate"><span class="pre">max_steps</span></code>) to reach a force threshold of
+0.02 eV/Å (<code class="docutils literal notranslate"><span class="pre">fmax</span></code>). Use <code class="docutils literal notranslate"><span class="pre">optimizer</span></code> and <code class="docutils literal notranslate"><span class="pre">optimizer_options</span></code> to change the algorithm
+and its settings. To evaluate the energy at the supplied coordinates, set
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> and keep <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> as shown above. Omitting
+<code class="docutils literal notranslate"><span class="pre">perturb</span></code> adds a random displacement of 0.1 Å to each movable atom.
+To run FIRE followed by BFGS, see the <code class="docutils literal notranslate"><span class="pre">relaxation_stages</span></code> example in <a class="reference internal" href="../inputfiles/parameter_solver.html"><span class="doc">[sampling.solver], [mlref.solver] section</span></a>.
+To run on a GPU, set <code class="docutils literal notranslate"><span class="pre">device</span> <span class="pre">=</span> <span class="pre">'cuda'</span></code>.</p>
+<p>The sampling procedure is the same as for aenet.</p>
+</section>
+<section id="training-a-model-before-sampling">
+<h3>Training a model before sampling<a class="headerlink" href="#training-a-model-before-sampling" title="Link to this heading">¶</a></h3>
+<p>To train a model before sampling, set up the <code class="docutils literal notranslate"><span class="pre">[train]</span></code> section and add
+<code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> to the <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> section.
+abICS trains SevenNet to predict the relaxed energy of each fixed lattice
+configuration. The training data contain only energies, so set
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> to skip optimization. Set <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> to keep
+the atoms on their lattice sites during sampling.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'sevennet'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./baseinput_sevennet'</span>
+<span class="n">use_pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">relax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+
+<span class="k">[train]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'sevennet'</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./sevennet_train_input'</span>
+<span class="n">exe_command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">train</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s1">'sevenn'</span><span class="w"> </span><span class="p">}</span>
+<span class="n">vac_map</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span>
+<span class="n">restart</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</pre></div>
+</div>
+<p>Create <code class="docutils literal notranslate"><span class="pre">sevennet_train_input/train/input.yaml</span></code> as shown below.
+This example was tested with SevenNet 0.13.0. Set <code class="docutils literal notranslate"><span class="pre">allow_unlabeled:</span> <span class="pre">true</span></code>
+to read structures without force data. Set <code class="docutils literal notranslate"><span class="pre">force_loss_weight:</span> <span class="pre">0.0</span></code> and
+<code class="docutils literal notranslate"><span class="pre">is_train_stress:</span> <span class="pre">false</span></code> to train on energies alone.</p>
+<p>For sampling, abICS uses <code class="docutils literal notranslate"><span class="pre">checkpoint_best.pth</span></code>, the model with the best
+validation score in the current run. By default, SevenNet minimizes
+<code class="docutils literal notranslate"><span class="pre">TotalLoss</span></code> on the validation set. If SevenNet does not save this model
+(for example, when there is no validation set), abICS warns and uses the
+final epoch instead. Keep <code class="docutils literal notranslate"><span class="pre">per_epoch:</span> <span class="pre">1</span></code> to save every epoch. If neither
+checkpoint is available, abICS stops and leaves the existing model unchanged.</p>
+<p>When fine-tuning a pretrained model, SevenNet uses the normalization
+parameters stored in the checkpoint.</p>
+<p>To train from scratch, remove the <code class="docutils literal notranslate"><span class="pre">continue</span></code> section under <code class="docutils literal notranslate"><span class="pre">train</span></code>.
+For on-lattice models, the energy per atom can vary very little between
+configurations, especially at fixed composition. In that case, using
+<code class="docutils literal notranslate"><span class="pre">scale:</span> <span class="pre">per_atom_energy_std</span></code> can lead to nearly constant energy predictions.
+A fixed scale such as <code class="docutils literal notranslate"><span class="pre">scale:</span> <span class="pre">0.1</span></code> may improve training. The appropriate
+value depends on the system.</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">model</span><span class="p">:</span><span class="w">  </span><span class="c1"># model keys should be consistent except for train_* keys</span>
+<span class="w">    </span><span class="nt">chemical_species</span><span class="p">:</span><span class="w"> </span><span class="s">'Auto'</span>
+<span class="w">    </span><span class="nt">cutoff</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5.0</span>
+<span class="w">    </span><span class="nt">channel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">128</span>
+<span class="w">    </span><span class="nt">is_parity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span>
+<span class="w">    </span><span class="nt">lmax</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
+<span class="w">    </span><span class="nt">num_convolution_layer</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+<span class="w">    </span><span class="nt">irreps_manual</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e+64x1e+32x2e"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e+64x1e+32x2e"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e+64x1e+32x2e"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e+64x1e+32x2e"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e"</span>
+
+<span class="w">    </span><span class="nt">weight_nn_hidden_neurons</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">64</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">64</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">radial_basis</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">radial_basis_name</span><span class="p">:</span><span class="w"> </span><span class="s">'bessel'</span>
+<span class="w">        </span><span class="nt">bessel_basis_num</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
+<span class="w">    </span><span class="nt">cutoff_function</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">cutoff_function_name</span><span class="p">:</span><span class="w"> </span><span class="s">'XPLOR'</span>
+<span class="w">        </span><span class="nt">cutoff_on</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4.5</span>
+<span class="w">    </span><span class="nt">self_connection_type</span><span class="p">:</span><span class="w"> </span><span class="s">'linear'</span>
+
+<span class="w">    </span><span class="nt">train_shift_scale</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span><span class="w">   </span><span class="c1"># customizable (True | False)</span>
+<span class="w">    </span><span class="nt">train_denominator</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span><span class="w">   </span><span class="c1"># customizable (True | False)</span>
+
+<span class="nt">train</span><span class="p">:</span><span class="w">  </span><span class="c1"># Customizable</span>
+<span class="w">    </span><span class="nt">random_seed</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="w">    </span><span class="nt">is_train_stress</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span>
+<span class="w">    </span><span class="nt">epoch</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+
+<span class="w">    </span><span class="nt">optimizer</span><span class="p">:</span><span class="w"> </span><span class="s">'adam'</span>
+<span class="w">    </span><span class="nt">optim_param</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">lr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.004</span>
+<span class="w">    </span><span class="nt">scheduler</span><span class="p">:</span><span class="w"> </span><span class="s">'exponentiallr'</span>
+<span class="w">    </span><span class="nt">scheduler_param</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">gamma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.99</span>
+
+<span class="w">    </span><span class="nt">force_loss_weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0</span>
+
+<span class="w">    </span><span class="nt">per_epoch</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span><span class="w">  </span><span class="c1"># Save a checkpoint after every epoch</span>
+
+<span class="w">    </span><span class="c1"># ['target y', 'metric']</span>
+<span class="w">    </span><span class="c1"># Target y: TotalEnergy, Energy, Force, Stress, Stress_GPa, TotalLoss</span>
+<span class="w">    </span><span class="c1"># Metric  : RMSE, MAE, or Loss</span>
+<span class="w">    </span><span class="nt">error_record</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'Energy'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'RMSE'</span><span class="p p-Indicator">]</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'TotalLoss'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'None'</span><span class="p p-Indicator">]</span>
+
+<span class="w">    </span><span class="nt">continue</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">reset_optimizer</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">True</span>
+<span class="w">        </span><span class="nt">reset_scheduler</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">True</span>
+<span class="w">        </span><span class="nt">reset_epoch</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">True</span>
+<span class="w">        </span><span class="nt">checkpoint</span><span class="p">:</span><span class="w"> </span><span class="s">'SevenNet-0_11July2024'</span>
+
+<span class="nt">data</span><span class="p">:</span><span class="w">  </span><span class="c1"># Customizable</span>
+<span class="w">    </span><span class="nt">batch_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="w">    </span><span class="nt">data_divide_ratio</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.1</span>
+
+<span class="w">    </span><span class="nt">scale</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.1</span>
+<span class="w">    </span><span class="nt">data_format_args</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">allow_unlabeled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">        </span><span class="nt">index</span><span class="p">:</span><span class="w"> </span><span class="s">':'</span>
+
+<span class="w">    </span><span class="c1"># SevenNet saves checkpoint_best.pth when a validation set is available.</span>
+<span class="w">    </span><span class="nt">load_trainset_path</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'./structure.xyz'</span><span class="p p-Indicator">]</span><span class="w">  </span><span class="c1"># Example of using ase as data_format, support multiple files and expansion(*)</span>
+</pre></div>
+</div>
+<p>The procedure of model training and sampling is the same as aenet.</p>
+</section>
+</section>
+<section id="sampling-with-mace">
+<h2><span class="section-number">4.5.6. </span>Sampling with MACE<a class="headerlink" href="#sampling-with-mace" title="Link to this heading">¶</a></h2>
+<section id="installation-of-mace">
+<h3>Installation of MACE<a class="headerlink" href="#installation-of-mace" title="Link to this heading">¶</a></h3>
+<p>In the <a class="reference internal" href="#mlip-environments"><span class="std std-ref">environment you prepared</span></a>, install the tested
+version of MACE and check that abICS can load the solver.
+The package name on PyPI is <code class="docutils literal notranslate"><span class="pre">mace-torch</span></code>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"torch&lt;2.16"</span><span class="w"> </span>mace-torch<span class="o">==</span><span class="m">0</span>.3.17
+$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>check
+$<span class="w"> </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"from abics.applications.latgas_abinitio_interface.mace import MaceSolver"</span>
+</pre></div>
+</div>
+</section>
+<section id="id3">
+<h3>Using a pretrained model<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h3>
+<p>With MACE, sampling can be performed with a pretrained model,
+in addition to training a model first and then sampling with it.</p>
+<p>To use a pretrained model, set the <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> section as follows.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'mace'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+</pre></div>
+</div>
+<p>With mace-torch 0.3.17, the default is <code class="docutils literal notranslate"><span class="pre">&quot;medium-mpa-0&quot;</span></code>. To use the small model,
+add <code class="docutils literal notranslate"><span class="pre">pretrained</span> <span class="pre">=</span> <span class="pre">&quot;small&quot;</span></code> to <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code>.</p>
+<p>Before submitting your job, activate the same Python environment on the login
+node and run this command once without <code class="docutils literal notranslate"><span class="pre">mpiexec</span></code>.</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>abics_download_model<span class="w"> </span>input.toml
+</pre></div>
+</div>
+<p>This prepares the models selected in <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> and any
+<code class="docutils literal notranslate"><span class="pre">[[observer.solver]]</span></code> sections. If you already know the model name, you
+can prepare it directly, for example with <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">mace</span> <span class="pre">small</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code> and <code class="docutils literal notranslate"><span class="pre">abics_postproc</span></code> only read local files and stop
+if the selected model is missing. MACE uses <code class="docutils literal notranslate"><span class="pre">~/.cache/mace</span></code> by default.
+If your home directory is not shared, set <code class="docutils literal notranslate"><span class="pre">XDG_CACHE_HOME</span></code> to the same
+shared directory during preparation and in your job. Alternatively, copy the
+printed file to shared storage, set <code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> and
+<code class="docutils literal notranslate"><span class="pre">checkpoint</span></code> to its path, and omit <code class="docutils literal notranslate"><span class="pre">pretrained</span></code>.</p>
+<p>By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
+To optimize the cell shape and volume too, add <code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">true</span></code> to <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code>.
+By default, BFGS has up to 500 steps (<code class="docutils literal notranslate"><span class="pre">max_steps</span></code>) to reach a force threshold of
+0.02 eV/Å (<code class="docutils literal notranslate"><span class="pre">fmax</span></code>). Use <code class="docutils literal notranslate"><span class="pre">optimizer</span></code> and <code class="docutils literal notranslate"><span class="pre">optimizer_options</span></code> to change the algorithm
+and its settings. To evaluate the energy at the supplied coordinates, set
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> and keep <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> as shown above. Omitting
+<code class="docutils literal notranslate"><span class="pre">perturb</span></code> adds a random displacement of 0.1 Å to each movable atom.
+To run FIRE followed by BFGS, see the <code class="docutils literal notranslate"><span class="pre">relaxation_stages</span></code> example in <a class="reference internal" href="../inputfiles/parameter_solver.html"><span class="doc">[sampling.solver], [mlref.solver] section</span></a>.
+To run on a GPU, set <code class="docutils literal notranslate"><span class="pre">device</span> <span class="pre">=</span> <span class="pre">'cuda'</span></code>.</p>
+<p>The sampling procedure is the same as for aenet.</p>
+</section>
+<section id="id4">
+<h3>Training a model before sampling<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h3>
+<p>To train a model before sampling, set up the <code class="docutils literal notranslate"><span class="pre">[train]</span></code> section and add
+<code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> to the <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> section.
+The example sets <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> to keep atoms on their lattice sites
+and <code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> to skip optimization during sampling.
+When the training data contain energies but no forces, the forces of the trained model are not reliable,
+and with <code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">true</span></code> (the default) the relaxation may not converge.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'mace'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./baseinput_mace'</span>
+<span class="n">use_pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">relax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+
+<span class="k">[train]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'mace'</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./mace_train_input'</span>
+<span class="n">exe_command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">train</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s1">'mace_run_train'</span><span class="w"> </span><span class="p">}</span>
+<span class="n">vac_map</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span>
+<span class="n">restart</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</pre></div>
+</div>
+<p>Edit <code class="docutils literal notranslate"><span class="pre">mace_train_input/train/input.yaml</span></code> to configure <code class="docutils literal notranslate"><span class="pre">mace_run_train</span></code>.
+The example below fine-tunes the small MACE-MP model on relaxed energies.
+We tested both fine-tuning and training from scratch with <code class="docutils literal notranslate"><span class="pre">mace-torch</span></code> 0.3.17.</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">spinel</span>
+<span class="nt">foundation_model</span><span class="p">:</span><span class="w"> </span><span class="s">"small"</span>
+<span class="nt">multiheads_finetuning</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span>
+<span class="nt">E0s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">estimated</span>
+<span class="nt">seed</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2024</span>
+<span class="nt">train_file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">structure.xyz</span>
+<span class="nt">max_num_epochs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+<span class="nt">device</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu</span>
+<span class="nt">energy_weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.0</span>
+<span class="nt">forces_weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0</span>
+<span class="nt">stress_weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0</span>
+</pre></div>
+</div>
+<p>Setting <code class="docutils literal notranslate"><span class="pre">multiheads_finetuning:</span> <span class="pre">False</span></code> limits fine-tuning to your own data.
+This avoids the extra cost of training on Materials Project data as well.</p>
+<p><code class="docutils literal notranslate"><span class="pre">E0s</span></code> sets the reference energy for each element. MACE fits these values
+using only the training split.</p>
+<ul class="simple">
+<li><p><strong>Fine-tuning</strong> — With <code class="docutils literal notranslate"><span class="pre">E0s:</span> <span class="pre">estimated</span></code>, MACE corrects the pretrained
+reference energies by fitting the differences between the training
+energies and the pretrained model’s predictions.</p></li>
+<li><p><strong>Training from scratch</strong> — Remove <code class="docutils literal notranslate"><span class="pre">foundation_model</span></code> and
+<code class="docutils literal notranslate"><span class="pre">multiheads_finetuning</span></code>, then change <code class="docutils literal notranslate"><span class="pre">E0s:</span> <span class="pre">estimated</span></code> to <code class="docutils literal notranslate"><span class="pre">E0s:</span> <span class="pre">average</span></code>.
+MACE fits the reference energies directly to the training energies.</p></li>
+</ul>
+<p>At fixed composition, the data determine only the combined reference
+energy for that composition. The individual values are not unique.
+Keep <code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> in both cases so that abICS samples with
+the model you trained.</p>
+<p>Five epochs are enough to check the workflow. Before sampling, check the
+accuracy of energy differences on held-out structures and adjust the training
+settings as needed. See the MACE documentation for other training options.</p>
+<p>The procedure of model training and sampling is the same as aenet.</p>
+</section>
+</section>
+<section id="sampling-with-orb">
+<h2><span class="section-number">4.5.7. </span>Sampling with Orb<a class="headerlink" href="#sampling-with-orb" title="Link to this heading">¶</a></h2>
+<p>Install <code class="docutils literal notranslate"><span class="pre">orb-models</span></code> in the abICS environment with Python 3.10 or later.
+The following example evaluates single-point energies with Orb v3.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>orb-models<span class="o">==</span><span class="m">0</span>.5.5
+</pre></div>
+</div>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"orb"</span>
+<span class="n">pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"orb-v3-conservative-20-omat"</span>
+<span class="n">device</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"cpu"</span>
+<span class="n">relax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+</pre></div>
+</div>
+<p>Run <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> once on the login node. All ranks
+must see the same cache (set <code class="docutils literal notranslate"><span class="pre">CACHED_PATH_CACHE_ROOT</span></code> to a shared directory
+before download and sampling). For GPU inference, set <code class="docutils literal notranslate"><span class="pre">device</span> <span class="pre">=</span> <span class="pre">&quot;cuda&quot;</span></code>.
+Set <code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">true</span></code> to optimize positions and optionally <code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">true</span></code>
+to optimize the lattice.</p>
+<p>Use a periodic Orb v2 or v3 OMAT/MPA model name from the installed package.
+For local weights matching the default architecture, omit <code class="docutils literal notranslate"><span class="pre">pretrained</span></code>,
+set <code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> and specify <code class="docutils literal notranslate"><span class="pre">checkpoint</span> <span class="pre">=</span> <span class="pre">&quot;path/to/model.ckpt&quot;</span></code>.</p>
+</section>
+<section id="sampling-with-chgnet">
+<h2><span class="section-number">4.5.8. </span>Sampling with CHGNet<a class="headerlink" href="#sampling-with-chgnet" title="Link to this heading">¶</a></h2>
+<section id="installation-of-chgnet">
+<h3>Installation of CHGNet<a class="headerlink" href="#installation-of-chgnet" title="Link to this heading">¶</a></h3>
+<p>In the <a class="reference internal" href="#mlip-environments"><span class="std std-ref">environment you prepared</span></a>, install the tested
+version of CHGNet and check that abICS can load the solver.
+The package includes the default pretrained model.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="nv">chgnet</span><span class="o">==</span><span class="m">0</span>.4.2
+$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>check
+$<span class="w"> </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"from abics.applications.latgas_abinitio_interface.chgnet import CHGNetSolver"</span>
+</pre></div>
+</div>
+</section>
+<section id="id5">
+<h3>Using a pretrained model<a class="headerlink" href="#id5" title="Link to this heading">¶</a></h3>
+<p>With CHGNet, sampling can be performed with a pretrained model,
+in addition to training a model first and then sampling with it.</p>
+<p>To use a pretrained model, set the <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> section as follows.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'chgnet'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+</pre></div>
+</div>
+<p>This uses the default model from <code class="docutils literal notranslate"><span class="pre">CHGNet.load()</span></code>. To select the model fine-tuned
+on r²SCAN data, add <code class="docutils literal notranslate"><span class="pre">pretrained</span> <span class="pre">=</span> <span class="pre">&quot;r2scan&quot;</span></code> to <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code>.
+CHGNet includes these models. To check the installed file, run
+<code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> or <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">chgnet</span> <span class="pre">r2scan</span></code>.
+No download is needed.</p>
+<p>By default, abICS optimizes the atomic positions with the cell held fixed before evaluating the energy.
+To optimize the cell shape and volume too, add <code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">true</span></code> to <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code>.
+By default, BFGS has up to 500 steps (<code class="docutils literal notranslate"><span class="pre">max_steps</span></code>) to reach a force threshold of
+0.02 eV/Å (<code class="docutils literal notranslate"><span class="pre">fmax</span></code>). Use <code class="docutils literal notranslate"><span class="pre">optimizer</span></code> and <code class="docutils literal notranslate"><span class="pre">optimizer_options</span></code> to change the algorithm
+and its settings. To evaluate the energy at the supplied coordinates, set
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> and keep <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> as shown above. Omitting
+<code class="docutils literal notranslate"><span class="pre">perturb</span></code> adds a random displacement of 0.1 Å to each movable atom.
+To run FIRE followed by BFGS, see the <code class="docutils literal notranslate"><span class="pre">relaxation_stages</span></code> example in <a class="reference internal" href="../inputfiles/parameter_solver.html"><span class="doc">[sampling.solver], [mlref.solver] section</span></a>.
+To run on a GPU, set <code class="docutils literal notranslate"><span class="pre">device</span> <span class="pre">=</span> <span class="pre">'cuda'</span></code>.</p>
+<p>The sampling procedure is the same as for aenet.</p>
+</section>
+<section id="id6">
+<h3>Training a model before sampling<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h3>
+<p>To train a model before sampling, set up the <code class="docutils literal notranslate"><span class="pre">[train]</span></code> section and add
+<code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> to the <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> section.
+The example sets <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> to keep atoms on their lattice sites
+and <code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> to skip optimization during sampling.
+When the training data contain energies but no forces, the forces of the trained model are not reliable,
+and with <code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">true</span></code> (the default) the relaxation may not converge.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'chgnet'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./baseinput_chgnet'</span>
+<span class="n">use_pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">relax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+
+<span class="k">[train]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'chgnet'</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./chgnet_train_input'</span>
+<span class="n">exe_command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">train</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s1">''</span><span class="w"> </span><span class="p">}</span>
+<span class="n">vac_map</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span>
+<span class="n">restart</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</pre></div>
+</div>
+<p>CHGNet is trained inside abICS rather than by an external command, so the value of <code class="docutils literal notranslate"><span class="pre">exe_command</span></code> is not used
+(the <code class="docutils literal notranslate"><span class="pre">exe_command</span></code> key itself is still required).</p>
+<p>Also, create the CHGNet input file <code class="docutils literal notranslate"><span class="pre">input.yaml</span></code> in the <code class="docutils literal notranslate"><span class="pre">chgnet_train_input/train</span></code> directory.</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">finetuning </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span>
+<span class="c1"># fit_atomref : True</span>
+<span class="nt">batch_size </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="nt">train_ratio </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.9</span>
+<span class="nt">val_ratio </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.05</span>
+<span class="nt">learning_rate </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.004</span>
+<span class="nt">epochs </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">100</span>
+<span class="nt">model_params</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">atom_fea_dim </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
+<span class="w">  </span><span class="nt">bond_fea_dim </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
+<span class="w">  </span><span class="nt">angle_fea_dim </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
+<span class="w">  </span><span class="nt">num_radial </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9</span>
+<span class="w">  </span><span class="nt">num_angular </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9</span>
+<span class="w">  </span><span class="nt">num_conv </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
+<span class="w">  </span><span class="nt">atom_conv_hidden_dim </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="w">  </span><span class="nt">bond_conv_hidden_dim </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="w">  </span><span class="nt">mlp_hidden_dims </span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">16</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">16</span>
+<span class="w">  </span><span class="nt">atom_graph_cutoff </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">7.5</span>
+<span class="w">  </span><span class="nt">bond_graph_cutoff </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">6.0</span>
+</pre></div>
+</div>
+<p>This input file sets the parameters for training CHGNet; its format is defined by abICS.
+The parameters are as follows.</p>
+<ul class="simple">
+<li><p>finetuning : whether to fine-tune the pretrained model. Default: True</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fit_atomref</span></code> controls whether abICS fits elemental reference energies before training. It defaults to <code class="docutils literal notranslate"><span class="pre">True</span></code> for training from scratch and <code class="docutils literal notranslate"><span class="pre">False</span></code> for fine-tuning.</p></li>
+<li><p>batch_size : batch size. Default: 4</p></li>
+<li><p>train_ratio : fraction of the data used for training. Default: 0.9</p></li>
+<li><p>val_ratio : fraction of the data used for validation. Default: 0.05</p></li>
+<li><p>learning_rate : learning rate. Default: 0.01</p></li>
+<li><p>epochs : number of epochs. Default: 5</p></li>
+<li><p>model_params : used as the CHGNet model parameters when finetuning is False. See <a class="reference external" href="https://chgnet.lbl.gov/api#class-chgnet">https://chgnet.lbl.gov/api#class-chgnet</a> for the parameters.</p></li>
+</ul>
+<p>abICS trains CHGNet on energies alone. With <code class="docutils literal notranslate"><span class="pre">fit_atomref:</span> <span class="pre">True</span></code>, it first fits
+the elemental reference energies (AtomRef) using only the training split.</p>
+<ul class="simple">
+<li><p>When training from scratch (<code class="docutils literal notranslate"><span class="pre">finetuning:</span> <span class="pre">False</span></code>), abICS fits AtomRef to the
+energy per atom using each element’s atomic fraction.</p></li>
+<li><p>When fine-tuning (<code class="docutils literal notranslate"><span class="pre">finetuning:</span> <span class="pre">True</span></code>), abICS runs the pretrained model once
+on the training structures. It fits a correction to the difference between
+the target and predicted energies per atom and adds it to the pretrained AtomRef.</p></li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><strong>Residual fitting during fine-tuning is experimental.</strong> We have not seen
+an improvement in prediction accuracy so far. In our fixed-composition
+MgAl₂O₄ benchmark with Orb reference energies, fitting the correction increased
+the error in energy differences on held-out structures. For fine-tuning,
+we recommend keeping the default (<code class="docutils literal notranslate"><span class="pre">fit_atomref:</span> <span class="pre">False</span></code>) unless you verify
+an improvement on your own data.</p>
+</div>
+<p>Leave <code class="docutils literal notranslate"><span class="pre">fit_atomref</span></code> commented out to use the default for the chosen training
+mode. Setting it to <code class="docutils literal notranslate"><span class="pre">False</span></code> keeps CHGNet’s initial reference energies.
+AtomRef stays fixed during neural network training and its contribution is
+included in the saved model’s predictions.</p>
+<p>The training log reports the rank of the composition matrix when fitting AtomRef.
+At fixed composition the rank is one, so only the average reference energy for
+that composition is determined. For grand-canonical sampling, include the
+intended composition changes in the training data and check energy differences
+for those moves on separate structures.</p>
+<p>The procedure of model training and sampling is the same as aenet.</p>
 </section>
 </section>
 </section>

@@ -234,6 +234,62 @@ and abICS will take care of generating the coordinates section at each sampling 
 </li>
 </ul>
 </section>
+<section id="sevennet">
+<h4>SevenNet<a class="headerlink" href="#sevennet" title="Link to this heading">¶</a></h4>
+<ul class="simple">
+<li><p>URL : <a class="reference external" href="https://github.com/MDIL-SNU/SevenNet">https://github.com/MDIL-SNU/SevenNet</a></p></li>
+<li><p>Checked with SevenNet 0.10.1. Sampling with a pretrained model has also been checked with SevenNet 0.13.0.</p></li>
+<li><p>Requires <code class="docutils literal notranslate"><span class="pre">torch&lt;2.16</span></code> (SevenNet does not work with torch 2.16 or later).</p></li>
+<li><p>Reference file (for specific examples of reference files, see the tutorial)</p>
+<ul>
+<li><p>For pretrained models, run <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> once on the login node before submitting the job.</p></li>
+<li><p>When training a model: place the SevenNet input file <code class="docutils literal notranslate"><span class="pre">input.yaml</span></code> in the <code class="docutils literal notranslate"><span class="pre">train</span></code> directory in the directory set in the <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> of the <code class="docutils literal notranslate"><span class="pre">[train]</span></code> section.</p></li>
+</ul>
+</li>
+</ul>
+</section>
+<section id="mace">
+<h4>MACE<a class="headerlink" href="#mace" title="Link to this heading">¶</a></h4>
+<ul class="simple">
+<li><p>URL : <a class="reference external" href="https://github.com/ACEsuit/mace">https://github.com/ACEsuit/mace</a></p></li>
+<li><p>Use <code class="docutils literal notranslate"><span class="pre">mace-torch==0.3.17</span></code> for the tutorial. We tested sampling with a
+pretrained model, training from scratch, and fine-tuning with this version.
+Version 0.3.14 does not support the tutorial’s <code class="docutils literal notranslate"><span class="pre">E0s:</span> <span class="pre">estimated</span></code> setting
+for fine-tuning.</p></li>
+<li><p>Requires <code class="docutils literal notranslate"><span class="pre">torch&lt;2.16</span></code> (MACE does not work with torch 2.16 or later).</p></li>
+<li><p>Reference file (for specific examples of reference files, see the tutorial)</p>
+<ul>
+<li><p>For pretrained models, run <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> once on the login node before submitting the job.</p></li>
+<li><p>When training a model: place the MACE input file <code class="docutils literal notranslate"><span class="pre">input.yaml</span></code> in the <code class="docutils literal notranslate"><span class="pre">train</span></code> directory in the directory set in the <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> of the <code class="docutils literal notranslate"><span class="pre">[train]</span></code> section.
+<code class="docutils literal notranslate"><span class="pre">abics_train</span></code> uses the exported <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.model</span></code> for sampling. With <code class="docutils literal notranslate"><span class="pre">swa:</span> <span class="pre">true</span></code>, it uses the stage-two model <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;_stagetwo.model</span></code>.</p></li>
+</ul>
+</li>
+</ul>
+</section>
+<section id="orb">
+<h4>Orb<a class="headerlink" href="#orb" title="Link to this heading">¶</a></h4>
+<ul class="simple">
+<li><p><a class="reference external" href="https://github.com/orbital-materials/orb-models">https://github.com/orbital-materials/orb-models</a></p></li>
+<li><p>Checked with <code class="docutils literal notranslate"><span class="pre">orb-models==0.5.5</span></code> on CPU and GPU. Run <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> on the login node before sampling with pretrained weights.</p></li>
+</ul>
+</section>
+<section id="chgnet">
+<h4>CHGNet<a class="headerlink" href="#chgnet" title="Link to this heading">¶</a></h4>
+<ul class="simple">
+<li><p>URL : <a class="reference external" href="https://chgnet.lbl.gov/">https://chgnet.lbl.gov/</a></p></li>
+<li><p>Checked with CHGNet 0.3.8. Sampling with a pretrained model has also been checked with CHGNet 0.4.2.</p></li>
+<li><p>Reference file (for specific examples of reference files, see the tutorial)</p>
+<ul>
+<li><p>When using a pretrained model: only the abICS <code class="docutils literal notranslate"><span class="pre">input.toml</span></code> is needed.</p></li>
+<li><p>When training a model: place an input file <code class="docutils literal notranslate"><span class="pre">input.yaml</span></code> in the <code class="docutils literal notranslate"><span class="pre">train</span></code> directory in the directory set in the <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> of the <code class="docutils literal notranslate"><span class="pre">[train]</span></code> section.</p>
+<ul>
+<li><p>This <code class="docutils literal notranslate"><span class="pre">input.yaml</span></code> is not a CHGNet input file; its format is defined by abICS. See the tutorial for details.</p></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</section>
 </section>
 </section>
 <section id="creating-a-set-of-training-data">

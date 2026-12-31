@@ -60,7 +60,7 @@ Comments can also be entered by adding # (Subsequent characters are ignored).</p
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">type</span></code></p>
 <p><strong>Format :</strong> str</p>
-<p><strong>Description :</strong> The trainer to generate the neural network potential (currently ‘aenet’, ‘nequip’, and ‘mlip_3’ are available).</p>
+<p><strong>Description :</strong> The trainer to generate the neural network potential (currently ‘aenet’, ‘nequip’, ‘allegro’, ‘mlip_3’, ‘sevennet’, ‘mace’, and ‘chgnet’ are available).</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code></p>
 <p><strong>Format :</strong> str</p>
@@ -114,6 +114,33 @@ The first element is <code class="docutils literal notranslate"><span class="pre
 </ul>
 </div></blockquote>
 </li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">'sevennet'</span></code></p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">train</span></code></p>
+<blockquote>
+<div><ul class="simple">
+<li><p>Specify the path to <code class="docutils literal notranslate"><span class="pre">sevenn</span></code>.</p></li>
+</ul>
+</div></blockquote>
+</li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">'mace'</span></code></p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">train</span></code></p>
+<blockquote>
+<div><ul class="simple">
+<li><p>Specify the path to <code class="docutils literal notranslate"><span class="pre">mace_run_train</span></code>.</p></li>
+</ul>
+</div></blockquote>
+</li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">'chgnet'</span></code></p>
+<ul class="simple">
+<li><p>Training runs inside abICS, so the value is not used (the <code class="docutils literal notranslate"><span class="pre">exe_command</span></code> key itself is still required).</p></li>
 </ul>
 </li>
 </ul>

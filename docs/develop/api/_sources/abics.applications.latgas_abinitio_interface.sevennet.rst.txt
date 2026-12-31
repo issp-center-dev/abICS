@@ -1,0 +1,7 @@
+abics.applications.latgas\_abinitio\_interface.sevennet module
+==============================================================
+
+.. automodule:: abics.applications.latgas_abinitio_interface.sevennet
+   :members:
+   :undoc-members:
+   :show-inheritance:

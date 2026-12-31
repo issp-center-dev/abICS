@@ -36,8 +36,10 @@
   <section id="tutorial-nequip">
 <span id="id1"></span><h1><span class="section-number">4.5. </span>他のモデルを利用したサンプリング<a class="headerlink" href="#tutorial-nequip" title="Link to this heading">¶</a></h1>
 <p>abICSでは、機械学習モデルとして、aenet以外にも、
-NequIP, MLIP-3を利用したサンプリングが可能となっています。
-本項では、それぞれのモデルの学習およびサンプリングの方法について説明します。</p>
+NequIP, Allegro, MLIP-3, SevenNet, MACE, CHGNet, Orbを利用したサンプリングが可能となっています。
+本項では、それぞれのモデルの学習およびサンプリングの方法について説明します。
+各モデルの入力ファイル例 ( <code class="docutils literal notranslate"><span class="pre">input-&lt;モデル名&gt;.toml</span></code> と学習用の入力ディレクトリ) は
+<code class="docutils literal notranslate"><span class="pre">examples/active_learning_qe/</span></code> にあります。</p>
 <section id="nequip">
 <h2><span class="section-number">4.5.1. </span>NequIPを利用したサンプリング<a class="headerlink" href="#nequip" title="Link to this heading">¶</a></h2>
 <section id="id2">
@@ -307,6 +309,460 @@ alpha_scalar_moments = 5
 alpha_moment_mapping = {0, 4, 5, 6, 7}
 </pre></div>
 </div>
+<p>モデル学習、サンプリングの方法に関してはaenetと同様です。</p>
+</section>
+</section>
+<section id="sevennetmacechgnet-python">
+<span id="mlip-environments"></span><h2><span class="section-number">4.5.4. </span>SevenNet、MACE、CHGNet 用の Python 環境の準備<a class="headerlink" href="#sevennetmacechgnet-python" title="Link to this heading">¶</a></h2>
+<p>まず、使いたいモデルを一つ選びます。SevenNet 0.13.0 は <code class="docutils literal notranslate"><span class="pre">e3nn&gt;=0.5.0</span></code> を、
+MACE 0.3.17 は <code class="docutils literal notranslate"><span class="pre">e3nn==0.4.4</span></code> を必要とします。
+両方を試す場合は、それぞれ別の Python 環境を用意してください。</p>
+<p><a class="reference internal" href="../install/install.html"><span class="doc">必要なライブラリ・環境</span></a> で MPI の準備を確認し、abICS のソースツリーの
+ルートディレクトリで、モデルごとに仮想環境を作成します。
+以下は Python 3.12 で SevenNet を使う例です。MACE または CHGNet を使う場合は、
+最初の 2 行の <code class="docutils literal notranslate"><span class="pre">abics-sevennet</span></code> を <code class="docutils literal notranslate"><span class="pre">abics-mace</span></code> または <code class="docutils literal notranslate"><span class="pre">abics-chgnet</span></code> に置き換えてください。</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python3.12<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>~/abics-sevennet
+$<span class="w"> </span><span class="nb">source</span><span class="w"> </span>~/abics-sevennet/bin/activate
+$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>.
+</pre></div>
+</div>
+<p>GPU を使う場合は、モデルのパッケージをインストールする前に、
+GPU とドライバーに対応した PyTorch をインストールしてください。
+<a class="reference external" href="https://pytorch.org/get-started/locally/">PyTorch のインストールガイド</a> と
+<a class="reference external" href="https://pytorch.org/get-started/previous-versions/">過去のバージョンの一覧</a> を参照してください。
+以下の例の SevenNet と MACE は <code class="docutils literal notranslate"><span class="pre">torch.jit.script</span></code> に依存するため、<code class="docutils literal notranslate"><span class="pre">torch&lt;2.16</span></code> を使います。
+3 種類のモデルすべてについて、Python 3.12 と PyTorch 2.8.0 の組み合わせで動作を確認しています。</p>
+<p>次に、選んだモデルの節にあるインストールコマンドを実行します。
+学習とサンプリングには同じ環境を使ってください。
+新しいシェルを開いたときは、上記の <code class="docutils literal notranslate"><span class="pre">source</span></code> コマンドで再び環境を有効にします。</p>
+</section>
+<section id="sevennet">
+<h2><span class="section-number">4.5.5. </span>SevenNetを利用したサンプリング<a class="headerlink" href="#sevennet" title="Link to this heading">¶</a></h2>
+<section id="id9">
+<h3>SevenNetのインストール<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h3>
+<p><a class="reference internal" href="#mlip-environments"><span class="std std-ref">準備した仮想環境</span></a> で、動作確認済みの SevenNet をインストールし、
+abICS からソルバーを読み込めることを確認します。
+デフォルトの学習済みモデル <code class="docutils literal notranslate"><span class="pre">7net-0</span></code> はパッケージに含まれています。</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"torch&lt;2.16"</span><span class="w"> </span><span class="nv">sevenn</span><span class="o">==</span><span class="m">0</span>.13.0
+$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>check
+$<span class="w"> </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"from abics.applications.latgas_abinitio_interface.sevennet import SevennetSolver"</span>
+</pre></div>
+</div>
+</section>
+<section id="id10">
+<h3>学習済みモデルの利用<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h3>
+<p>SevenNetでは、モデルを学習してからサンプリングを行う事以外に、
+学習済みモデルを利用してサンプリングを行う事も可能です。</p>
+<p>学習済みモデルを用いる場合は、 <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> セクションを下記のように設定します。</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'sevennet'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+</pre></div>
+</div>
+<p>利用する学習済みモデルは <code class="docutils literal notranslate"><span class="pre">pretrained</span></code> で指定できます (デフォルト値: <code class="docutils literal notranslate"><span class="pre">'7net-0'</span></code>)。
+指定できるモデル名については SevenNet のドキュメントを参照してください。
+複数の計算条件で学習したモデルでは、どの条件に対応する予測を使うかも指定します。
+例えば、<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> に次の 2 行を追加すると、PBE に対応する予測を使えます。</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"7net-mf-0"</span>
+<span class="n">modal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"PBE"</span>
+</pre></div>
+</div>
+<p>このモデルで r²SCAN に対応する予測を使う場合は <code class="docutils literal notranslate"><span class="pre">modal</span> <span class="pre">=</span> <span class="pre">&quot;R2SCAN&quot;</span></code> とします。</p>
+<p>デフォルトのモデルはそのまま使えます。パッケージに含まれないモデルを使う場合は、
+例えば <code class="docutils literal notranslate"><span class="pre">pretrained</span> <span class="pre">=</span> <span class="pre">&quot;7net-omat&quot;</span></code> と指定し、<code class="docutils literal notranslate"><span class="pre">modal</span></code> は省略します。
+ジョブの投入前に、ログインノードでジョブと同じ Python 環境を有効にし、
+<code class="docutils literal notranslate"><span class="pre">mpiexec</span></code> を付けずに次のコマンドを一度実行してください。</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>abics_download_model<span class="w"> </span>sevennet<span class="w"> </span>7net-omat
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> でも、<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> と
+<code class="docutils literal notranslate"><span class="pre">[[observer.solver]]</span></code> で指定したモデルをまとめて準備できます。
+SevenNet の保存先はパッケージ内または <code class="docutils literal notranslate"><span class="pre">~/.cache/sevennet</span></code> です。
+表示されたファイルをすべての計算ノードから読み込めることを確認してください。
+<code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code> と <code class="docutils literal notranslate"><span class="pre">abics_postproc</span></code> はモデルをダウンロードしません。
+モデルが見つからない場合はエラーで停止します。</p>
+<p>デフォルトでは、セルを固定して原子位置を最適化してからエネルギーを評価します。
+セルの形状と体積も最適化するには、<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> に <code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">true</span></code> を追加してください。
+デフォルトでは BFGS 法を使い、力のしきい値 (<code class="docutils literal notranslate"><span class="pre">fmax</span></code>) を 0.02 eV/Å、ステップ数の上限 (<code class="docutils literal notranslate"><span class="pre">max_steps</span></code>) を 500 とします。
+最適化手法とその設定は <code class="docutils literal notranslate"><span class="pre">optimizer</span></code> と <code class="docutils literal notranslate"><span class="pre">optimizer_options</span></code> で変更できます。
+入力座標のままエネルギーを評価するには、<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> を指定し、
+上の例の <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> を残してください。<code class="docutils literal notranslate"><span class="pre">perturb</span></code> を省略すると、
+固定されていない各原子に 0.1 Å のランダムな変位が加わります。
+FIRE 法の後に BFGS 法を実行する例は <a class="reference internal" href="../inputfiles/parameter_solver.html"><span class="doc">[sampling.solver], [mlref.solver] セクション</span></a> の <code class="docutils literal notranslate"><span class="pre">relaxation_stages</span></code> を参照してください。
+GPU を利用する場合は <code class="docutils literal notranslate"><span class="pre">device</span> <span class="pre">=</span> <span class="pre">'cuda'</span></code> を指定してください。</p>
+<p>サンプリングの方法については、aenetと同様です。</p>
+</section>
+<section id="id11">
+<h3>モデル学習から実行する場合<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h3>
+<p>モデルの学習から実行する場合は、 <code class="docutils literal notranslate"><span class="pre">[train]</span></code> セクションを適切に設定の上で、
+<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> セクションに、
+<code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> を追加する必要があります。
+abICS では、格子上の各原子配置から構造緩和後のエネルギーを予測するように SevenNet を学習させます。
+学習に使うのはエネルギーのみなので、サンプリング時には <code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> を指定して
+構造最適化を省きます。原子を格子点からずらさないよう、<code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> も指定します。</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'sevennet'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./baseinput_sevennet'</span>
+<span class="n">use_pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">relax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+
+<span class="k">[train]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'sevennet'</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./sevennet_train_input'</span>
+<span class="n">exe_command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">train</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s1">'sevenn'</span><span class="w"> </span><span class="p">}</span>
+<span class="n">vac_map</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span>
+<span class="n">restart</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</pre></div>
+</div>
+<p>以下の例に従って <code class="docutils literal notranslate"><span class="pre">sevennet_train_input/train/input.yaml</span></code> を作成します。
+この例は SevenNet 0.13.0 で動作を確認しています。原子に働く力のデータがなくても
+読み込めるように <code class="docutils literal notranslate"><span class="pre">allow_unlabeled:</span> <span class="pre">true</span></code> を指定し、<code class="docutils literal notranslate"><span class="pre">force_loss_weight:</span> <span class="pre">0.0</span></code> と
+<code class="docutils literal notranslate"><span class="pre">is_train_stress:</span> <span class="pre">false</span></code> で力と応力の学習を無効にします。</p>
+<p>abICS は、今回の学習で検証データに対する評価が最も良かったモデル
+(<code class="docutils literal notranslate"><span class="pre">checkpoint_best.pth</span></code>) をサンプリングに使います。SevenNet の既定の評価基準は
+検証データに対する <code class="docutils literal notranslate"><span class="pre">TotalLoss</span></code> の最小値です。検証データがない場合など、
+このモデルが保存されなかったときは、abICS は警告を出して最終エポックのモデルを使います。
+<code class="docutils literal notranslate"><span class="pre">per_epoch:</span> <span class="pre">1</span></code> にしておくと、最終エポックを含む各エポックのモデルが保存されます。
+どちらのモデルも利用できない場合は、既存のモデルを更新せずに停止します。</p>
+<p>学習済みモデルをファインチューニングする場合、SevenNet はチェックポイントに保存された
+正規化パラメータを使います。</p>
+<p>一から学習する場合は、<code class="docutils literal notranslate"><span class="pre">train</span></code> 内の <code class="docutils literal notranslate"><span class="pre">continue</span></code> セクションを削除します。
+格子上のモデルでは、特に組成が一定の場合、原子配置による原子あたりのエネルギーの差が
+非常に小さいことがあります。このような場合に <code class="docutils literal notranslate"><span class="pre">scale:</span> <span class="pre">per_atom_energy_std</span></code> を指定すると、
+どの配置に対しても予測エネルギーがほぼ同じになることがあります。
+<code class="docutils literal notranslate"><span class="pre">scale:</span> <span class="pre">0.1</span></code> のように固定値を指定すると、学習が改善する場合があります。
+適切な値は対象とする系によって異なります。</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">model</span><span class="p">:</span><span class="w">  </span><span class="c1"># model keys should be consistent except for train_* keys</span>
+<span class="w">    </span><span class="nt">chemical_species</span><span class="p">:</span><span class="w"> </span><span class="s">'Auto'</span>
+<span class="w">    </span><span class="nt">cutoff</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5.0</span>
+<span class="w">    </span><span class="nt">channel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">128</span>
+<span class="w">    </span><span class="nt">is_parity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span>
+<span class="w">    </span><span class="nt">lmax</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
+<span class="w">    </span><span class="nt">num_convolution_layer</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+<span class="w">    </span><span class="nt">irreps_manual</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e+64x1e+32x2e"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e+64x1e+32x2e"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e+64x1e+32x2e"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e+64x1e+32x2e"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"128x0e"</span>
+
+<span class="w">    </span><span class="nt">weight_nn_hidden_neurons</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">64</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">64</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">radial_basis</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">radial_basis_name</span><span class="p">:</span><span class="w"> </span><span class="s">'bessel'</span>
+<span class="w">        </span><span class="nt">bessel_basis_num</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
+<span class="w">    </span><span class="nt">cutoff_function</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">cutoff_function_name</span><span class="p">:</span><span class="w"> </span><span class="s">'XPLOR'</span>
+<span class="w">        </span><span class="nt">cutoff_on</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4.5</span>
+<span class="w">    </span><span class="nt">self_connection_type</span><span class="p">:</span><span class="w"> </span><span class="s">'linear'</span>
+
+<span class="w">    </span><span class="nt">train_shift_scale</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span><span class="w">   </span><span class="c1"># customizable (True | False)</span>
+<span class="w">    </span><span class="nt">train_denominator</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span><span class="w">   </span><span class="c1"># customizable (True | False)</span>
+
+<span class="nt">train</span><span class="p">:</span><span class="w">  </span><span class="c1"># Customizable</span>
+<span class="w">    </span><span class="nt">random_seed</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="w">    </span><span class="nt">is_train_stress</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span>
+<span class="w">    </span><span class="nt">epoch</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+
+<span class="w">    </span><span class="nt">optimizer</span><span class="p">:</span><span class="w"> </span><span class="s">'adam'</span>
+<span class="w">    </span><span class="nt">optim_param</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">lr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.004</span>
+<span class="w">    </span><span class="nt">scheduler</span><span class="p">:</span><span class="w"> </span><span class="s">'exponentiallr'</span>
+<span class="w">    </span><span class="nt">scheduler_param</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">gamma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.99</span>
+
+<span class="w">    </span><span class="nt">force_loss_weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0</span>
+
+<span class="w">    </span><span class="nt">per_epoch</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span><span class="w">  </span><span class="c1"># 各エポックの終了時にモデルを保存</span>
+
+<span class="w">    </span><span class="c1"># ['target y', 'metric']</span>
+<span class="w">    </span><span class="c1"># Target y: TotalEnergy, Energy, Force, Stress, Stress_GPa, TotalLoss</span>
+<span class="w">    </span><span class="c1"># Metric  : RMSE, MAE, or Loss</span>
+<span class="w">    </span><span class="nt">error_record</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'Energy'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'RMSE'</span><span class="p p-Indicator">]</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'TotalLoss'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'None'</span><span class="p p-Indicator">]</span>
+
+<span class="w">    </span><span class="nt">continue</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">reset_optimizer</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">True</span>
+<span class="w">        </span><span class="nt">reset_scheduler</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">True</span>
+<span class="w">        </span><span class="nt">reset_epoch</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">True</span>
+<span class="w">        </span><span class="nt">checkpoint</span><span class="p">:</span><span class="w"> </span><span class="s">'SevenNet-0_11July2024'</span>
+
+<span class="nt">data</span><span class="p">:</span><span class="w">  </span><span class="c1"># Customizable</span>
+<span class="w">    </span><span class="nt">batch_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="w">    </span><span class="nt">data_divide_ratio</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.1</span>
+
+<span class="w">    </span><span class="nt">scale</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.1</span>
+<span class="w">    </span><span class="nt">data_format_args</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">allow_unlabeled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">        </span><span class="nt">index</span><span class="p">:</span><span class="w"> </span><span class="s">':'</span>
+
+<span class="w">    </span><span class="c1"># 検証データがある場合、SevenNet は checkpoint_best.pth を保存します。</span>
+<span class="w">    </span><span class="nt">load_trainset_path</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'./structure.xyz'</span><span class="p p-Indicator">]</span><span class="w">  </span><span class="c1"># Example of using ase as data_format, support multiple files and expansion(*)</span>
+</pre></div>
+</div>
+<p>モデル学習、サンプリングの方法に関してはaenetと同様です。</p>
+</section>
+</section>
+<section id="mace">
+<h2><span class="section-number">4.5.6. </span>MACEを利用したサンプリング<a class="headerlink" href="#mace" title="Link to this heading">¶</a></h2>
+<section id="id12">
+<h3>MACEのインストール<a class="headerlink" href="#id12" title="Link to this heading">¶</a></h3>
+<p><a class="reference internal" href="#mlip-environments"><span class="std std-ref">準備した仮想環境</span></a> で、動作確認済みの MACE をインストールし、
+abICS からソルバーを読み込めることを確認します。
+PyPI でのパッケージ名は <code class="docutils literal notranslate"><span class="pre">mace-torch</span></code> です。</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"torch&lt;2.16"</span><span class="w"> </span>mace-torch<span class="o">==</span><span class="m">0</span>.3.17
+$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>check
+$<span class="w"> </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"from abics.applications.latgas_abinitio_interface.mace import MaceSolver"</span>
+</pre></div>
+</div>
+</section>
+<section id="id13">
+<h3>学習済みモデルの利用<a class="headerlink" href="#id13" title="Link to this heading">¶</a></h3>
+<p>MACEでは、モデルを学習してからサンプリングを行う事以外に、
+学習済みモデルを利用してサンプリングを行う事も可能です。</p>
+<p>学習済みモデルを用いる場合は、 <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> セクションを下記のように設定します。</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'mace'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+</pre></div>
+</div>
+<p>mace-torch 0.3.17 のデフォルトは <code class="docutils literal notranslate"><span class="pre">&quot;medium-mpa-0&quot;</span></code> です。小さいモデルを使う場合は、
+<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> に <code class="docutils literal notranslate"><span class="pre">pretrained</span> <span class="pre">=</span> <span class="pre">&quot;small&quot;</span></code> を追加します。</p>
+<p>ジョブの投入前に、ログインノードでジョブと同じ Python 環境を有効にし、
+<code class="docutils literal notranslate"><span class="pre">mpiexec</span></code> を付けずに次のコマンドを一度実行してください。</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>abics_download_model<span class="w"> </span>input.toml
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> と <code class="docutils literal notranslate"><span class="pre">[[observer.solver]]</span></code> で指定したモデルをまとめて準備できます。
+モデル名が分かっていれば、例えば <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">mace</span> <span class="pre">small</span></code> と直接指定することもできます。</p>
+<p><code class="docutils literal notranslate"><span class="pre">abics_sampling</span></code> と <code class="docutils literal notranslate"><span class="pre">abics_postproc</span></code> はモデルをダウンロードしません。
+モデルが見つからない場合はエラーで停止します。MACE の標準の保存先は <code class="docutils literal notranslate"><span class="pre">~/.cache/mace</span></code> です。
+ホームディレクトリが共有されていない場合は、モデルの準備時とジョブの実行時の両方で
+<code class="docutils literal notranslate"><span class="pre">XDG_CACHE_HOME</span></code> に同じ共有ディレクトリを指定してください。
+表示されたファイルを共有ディレクトリにコピーして使うこともできます。
+その場合は <code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> とし、<code class="docutils literal notranslate"><span class="pre">checkpoint</span></code> にコピー先のファイルを指定して、
+<code class="docutils literal notranslate"><span class="pre">pretrained</span></code> は省略します。</p>
+<p>デフォルトでは、セルを固定して原子位置を最適化してからエネルギーを評価します。
+セルの形状と体積も最適化するには、<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> に <code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">true</span></code> を追加してください。
+デフォルトでは BFGS 法を使い、力のしきい値 (<code class="docutils literal notranslate"><span class="pre">fmax</span></code>) を 0.02 eV/Å、ステップ数の上限 (<code class="docutils literal notranslate"><span class="pre">max_steps</span></code>) を 500 とします。
+最適化手法とその設定は <code class="docutils literal notranslate"><span class="pre">optimizer</span></code> と <code class="docutils literal notranslate"><span class="pre">optimizer_options</span></code> で変更できます。
+入力座標のままエネルギーを評価するには、<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> を指定し、
+上の例の <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> を残してください。<code class="docutils literal notranslate"><span class="pre">perturb</span></code> を省略すると、
+固定されていない各原子に 0.1 Å のランダムな変位が加わります。
+FIRE 法の後に BFGS 法を実行する例は <a class="reference internal" href="../inputfiles/parameter_solver.html"><span class="doc">[sampling.solver], [mlref.solver] セクション</span></a> の <code class="docutils literal notranslate"><span class="pre">relaxation_stages</span></code> を参照してください。</p>
+<p>サンプリングの方法については、aenetと同様です。</p>
+</section>
+<section id="id14">
+<h3>モデル学習から実行する場合<a class="headerlink" href="#id14" title="Link to this heading">¶</a></h3>
+<p>モデルの学習から実行する場合は、 <code class="docutils literal notranslate"><span class="pre">[train]</span></code> セクションを適切に設定の上で、
+<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> セクションに、
+<code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> を追加する必要があります。
+下の例では、サンプリング時に原子を格子点からずらさないよう <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> とし、
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> で構造最適化を省いています。
+学習データがエネルギーのみで原子に働く力を含まない場合、学習したモデルの力は信頼できず、
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">true</span></code> (デフォルト) では構造最適化が収束しないことがあります。</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'mace'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./baseinput_mace'</span>
+<span class="n">use_pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">relax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+
+<span class="k">[train]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'mace'</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./mace_train_input'</span>
+<span class="n">exe_command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">train</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s1">'mace_run_train'</span><span class="w"> </span><span class="p">}</span>
+<span class="n">vac_map</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span>
+<span class="n">restart</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">mace_train_input/train/input.yaml</span></code> で <code class="docutils literal notranslate"><span class="pre">mace_run_train</span></code> の設定を指定します。
+以下の例では、構造緩和後のエネルギーを使って MACE-MP の small モデルをファインチューニングします。
+ファインチューニングと一からの学習は、どちらも <code class="docutils literal notranslate"><span class="pre">mace-torch</span></code> 0.3.17 で動作を確認しました。</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">spinel</span>
+<span class="nt">foundation_model</span><span class="p">:</span><span class="w"> </span><span class="s">"small"</span>
+<span class="nt">multiheads_finetuning</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span>
+<span class="nt">E0s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">estimated</span>
+<span class="nt">seed</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2024</span>
+<span class="nt">train_file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">structure.xyz</span>
+<span class="nt">max_num_epochs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+<span class="nt">device</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpu</span>
+<span class="nt">energy_weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.0</span>
+<span class="nt">forces_weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0</span>
+<span class="nt">stress_weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">multiheads_finetuning:</span> <span class="pre">False</span></code> を指定すると、用意したデータだけでファインチューニングします。
+これにより、Materials Project のデータもあわせて学習する計算コストを省けます。</p>
+<p><code class="docutils literal notranslate"><span class="pre">E0s</span></code> は元素ごとの基準エネルギーを指定するパラメータです。
+以下のどちらの方法でも、MACE は訓練用に分けたデータだけを使って基準エネルギーを求めます。</p>
+<ul class="simple">
+<li><p><strong>ファインチューニングする場合</strong> は、上の例のように <code class="docutils literal notranslate"><span class="pre">E0s:</span> <span class="pre">estimated</span></code> を指定します。
+MACE は訓練データのエネルギーと学習済みモデルの予測値との差にフィットするように、
+学習済みモデルの基準エネルギーを補正します。</p></li>
+<li><p><strong>一から学習する場合</strong> は、<code class="docutils literal notranslate"><span class="pre">foundation_model</span></code> と <code class="docutils literal notranslate"><span class="pre">multiheads_finetuning</span></code> の行を削除し、
+<code class="docutils literal notranslate"><span class="pre">E0s:</span> <span class="pre">estimated</span></code> を <code class="docutils literal notranslate"><span class="pre">E0s:</span> <span class="pre">average</span></code> に変更します。
+MACE は訓練データのエネルギーに基準エネルギーを直接フィットします。</p></li>
+</ul>
+<p>組成が一定の場合、その組成における基準エネルギーの総和だけが決まり、元素ごとの値は一意に決まりません。
+どちらの場合も、学習したモデルでサンプリングするために <code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> のままにしてください。</p>
+<p>この例では動作確認のため、学習を 5 エポックに設定しています。
+サンプリングを始める前に、学習に使っていない構造間のエネルギー差の予測精度を確認し、
+必要に応じて学習条件を調整してください。その他の学習設定は MACE のドキュメントを参照してください。</p>
+<p>モデル学習、サンプリングの方法に関してはaenetと同様です。</p>
+</section>
+</section>
+<section id="orb">
+<h2><span class="section-number">4.5.7. </span>Orbを利用したサンプリング<a class="headerlink" href="#orb" title="Link to this heading">¶</a></h2>
+<p>Python 3.10 以上の abICS 環境に <code class="docutils literal notranslate"><span class="pre">orb-models</span></code> をインストールします。
+以下は Orb v3 で構造を緩和せずにエネルギーを計算する例です。</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>orb-models<span class="o">==</span><span class="m">0</span>.5.5
+</pre></div>
+</div>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"orb"</span>
+<span class="n">pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"orb-v3-conservative-20-omat"</span>
+<span class="n">device</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"cpu"</span>
+<span class="n">relax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+</pre></div>
+</div>
+<p>ログインノードで <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> を一度実行します。
+全ランクからキャッシュを参照できるよう、ダウンロード時と計算時に
+<code class="docutils literal notranslate"><span class="pre">CACHED_PATH_CACHE_ROOT</span></code> に同じ共有ディレクトリを設定してください。
+GPU では <code class="docutils literal notranslate"><span class="pre">device</span> <span class="pre">=</span> <span class="pre">&quot;cuda&quot;</span></code> を指定します。原子位置の緩和には <code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">true</span></code>、
+格子も緩和する場合はさらに <code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">true</span></code> を指定します。</p>
+<p>周期系の Orb v2 または v3 (OMAT/MPA) のモデル名を指定できます。
+デフォルトと同じ構成のローカルの重みを使う場合は <code class="docutils literal notranslate"><span class="pre">pretrained</span></code> を省略し、
+<code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> と <code class="docutils literal notranslate"><span class="pre">checkpoint</span> <span class="pre">=</span> <span class="pre">&quot;path/to/model.ckpt&quot;</span></code> を指定します。</p>
+</section>
+<section id="chgnet">
+<h2><span class="section-number">4.5.8. </span>CHGNetを利用したサンプリング<a class="headerlink" href="#chgnet" title="Link to this heading">¶</a></h2>
+<section id="id15">
+<h3>CHGNetのインストール<a class="headerlink" href="#id15" title="Link to this heading">¶</a></h3>
+<p><a class="reference internal" href="#mlip-environments"><span class="std std-ref">準備した仮想環境</span></a> で、動作確認済みの CHGNet をインストールし、
+abICS からソルバーを読み込めることを確認します。
+デフォルトの学習済みモデルはパッケージに含まれています。</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="nv">chgnet</span><span class="o">==</span><span class="m">0</span>.4.2
+$<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>check
+$<span class="w"> </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"from abics.applications.latgas_abinitio_interface.chgnet import CHGNetSolver"</span>
+</pre></div>
+</div>
+</section>
+<section id="id16">
+<h3>学習済みモデルの利用<a class="headerlink" href="#id16" title="Link to this heading">¶</a></h3>
+<p>CHGNetでは、モデルを学習してからサンプリングを行う事以外に、
+学習済みモデルを利用してサンプリングを行う事も可能です。</p>
+<p>学習済みモデルを用いる場合は、 <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> セクションを下記のように設定します。</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'chgnet'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+</pre></div>
+</div>
+<p>この場合、<code class="docutils literal notranslate"><span class="pre">CHGNet.load()</span></code> のデフォルトモデルを使います。
+r²SCAN のデータで追加学習したモデルを選ぶには、<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> に <code class="docutils literal notranslate"><span class="pre">pretrained</span> <span class="pre">=</span> <span class="pre">&quot;r2scan&quot;</span></code> を追加します。
+これらのモデルは CHGNet に含まれているため、ダウンロードは不要です。
+<code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> や <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">chgnet</span> <span class="pre">r2scan</span></code> で
+ファイルの場所を確認できます。</p>
+<p>デフォルトでは、セルを固定して原子位置を最適化してからエネルギーを評価します。
+セルの形状と体積も最適化するには、<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> に <code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">true</span></code> を追加してください。
+デフォルトでは BFGS 法を使い、力のしきい値 (<code class="docutils literal notranslate"><span class="pre">fmax</span></code>) を 0.02 eV/Å、ステップ数の上限 (<code class="docutils literal notranslate"><span class="pre">max_steps</span></code>) を 500 とします。
+最適化手法とその設定は <code class="docutils literal notranslate"><span class="pre">optimizer</span></code> と <code class="docutils literal notranslate"><span class="pre">optimizer_options</span></code> で変更できます。
+入力座標のままエネルギーを評価するには、<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> を指定し、
+上の例の <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> を残してください。<code class="docutils literal notranslate"><span class="pre">perturb</span></code> を省略すると、
+固定されていない各原子に 0.1 Å のランダムな変位が加わります。
+FIRE 法の後に BFGS 法を実行する例は <a class="reference internal" href="../inputfiles/parameter_solver.html"><span class="doc">[sampling.solver], [mlref.solver] セクション</span></a> の <code class="docutils literal notranslate"><span class="pre">relaxation_stages</span></code> を参照してください。</p>
+<p>サンプリングの方法については、aenetと同様です。</p>
+</section>
+<section id="id17">
+<h3>モデル学習から実行する場合<a class="headerlink" href="#id17" title="Link to this heading">¶</a></h3>
+<p>モデルの学習から実行する場合は、 <code class="docutils literal notranslate"><span class="pre">[train]</span></code> セクションを適切に設定の上で、
+<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> セクションに、
+<code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> を追加する必要があります。
+下の例では、サンプリング時に原子を格子点からずらさないよう <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> とし、
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> で構造最適化を省いています。
+学習データがエネルギーのみで原子に働く力を含まない場合、学習したモデルの力は信頼できず、
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">true</span></code> (デフォルト) では構造最適化が収束しないことがあります。</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'chgnet'</span>
+<span class="n">perturb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./baseinput_chgnet'</span>
+<span class="n">use_pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">relax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+
+<span class="k">[train]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'chgnet'</span>
+<span class="n">base_input_dir</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'./chgnet_train_input'</span>
+<span class="n">exe_command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">train</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s1">''</span><span class="w"> </span><span class="p">}</span>
+<span class="n">vac_map</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span>
+<span class="n">restart</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</pre></div>
+</div>
+<p>CHGNet の学習は外部コマンドではなく abICS 内部で実行されるため、 <code class="docutils literal notranslate"><span class="pre">exe_command</span></code> の値は使われません
+(ただし <code class="docutils literal notranslate"><span class="pre">exe_command</span></code> キー自体は省略できません)。</p>
+<p>また、CHGNetのインプットファイル <code class="docutils literal notranslate"><span class="pre">input.yaml</span></code> を <code class="docutils literal notranslate"><span class="pre">chgnet_train_input/train</span></code> ディレクトリに作成します。</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">finetuning </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">False</span>
+<span class="c1"># fit_atomref : True</span>
+<span class="nt">batch_size </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="nt">train_ratio </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.9</span>
+<span class="nt">val_ratio </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.05</span>
+<span class="nt">learning_rate </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.004</span>
+<span class="nt">epochs </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">100</span>
+<span class="nt">model_params</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">atom_fea_dim </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
+<span class="w">  </span><span class="nt">bond_fea_dim </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
+<span class="w">  </span><span class="nt">angle_fea_dim </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
+<span class="w">  </span><span class="nt">num_radial </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9</span>
+<span class="w">  </span><span class="nt">num_angular </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9</span>
+<span class="w">  </span><span class="nt">num_conv </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
+<span class="w">  </span><span class="nt">atom_conv_hidden_dim </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="w">  </span><span class="nt">bond_conv_hidden_dim </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="w">  </span><span class="nt">mlp_hidden_dims </span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">16</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">16</span>
+<span class="w">  </span><span class="nt">atom_graph_cutoff </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">7.5</span>
+<span class="w">  </span><span class="nt">bond_graph_cutoff </span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">6.0</span>
+</pre></div>
+</div>
+<p>このインプットファイルは、CHGNetの学習に必要なパラメータを設定するものであり、
+abICS側で定義されているものとなります。
+各ファイルのパラメータは下記の通りとなります。</p>
+<ul class="simple">
+<li><p>finetuning : ファインチューニングを行うかどうか。デフォルト値: True</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fit_atomref</span></code> は学習前に元素ごとの参照エネルギーをフィットするかどうかを指定します。デフォルトはゼロから学習する場合は <code class="docutils literal notranslate"><span class="pre">True</span></code> 、ファインチューニングの場合は <code class="docutils literal notranslate"><span class="pre">False</span></code> です。</p></li>
+<li><p>batch_size : バッチサイズ。デフォルト値: 4</p></li>
+<li><p>train_ratio : 学習データの割合。デフォルト値: 0.9</p></li>
+<li><p>val_ratio : 検証データの割合。デフォルト値: 0.05</p></li>
+<li><p>learning_rate : 学習率。デフォルト値: 0.01</p></li>
+<li><p>epochs : エポック数。デフォルト値: 5</p></li>
+<li><p>model_params: finetuningがFalseの時に、CHGNetのパラメータとして使用されます。パラメータに関しては <a class="reference external" href="https://chgnet.lbl.gov/api#class-chgnet">https://chgnet.lbl.gov/api#class-chgnet</a> を参照してください。</p></li>
+</ul>
+<p>abICS ではエネルギーのみを使って CHGNet を学習します。
+<code class="docutils literal notranslate"><span class="pre">fit_atomref:</span> <span class="pre">True</span></code> の場合、まず学習用に分割したデータだけを使って、元素ごとの参照エネルギー（AtomRef）をフィットします。</p>
+<ul class="simple">
+<li><p>ゼロから学習する場合（<code class="docutils literal notranslate"><span class="pre">finetuning:</span> <span class="pre">False</span></code>）は、各元素の原子分率と原子あたりのエネルギーから
+AtomRef を最小二乗法で求めます。</p></li>
+<li><p>ファインチューニングする場合（<code class="docutils literal notranslate"><span class="pre">finetuning:</span> <span class="pre">True</span></code>）は、事前学習済みモデルで学習用の各構造の
+エネルギーを一度予測します。原子あたりのエネルギーの正解値と予測値の差から元素ごとの補正量を求め、
+事前学習済みモデルの AtomRef に加えます。</p></li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">注釈</p>
+<p><strong>ファインチューニング時の残差フィッティングは実験的な機能です。</strong>
+現時点では予測精度の向上は確認できていません。Orb の参照エネルギーを使い、
+組成を MgAl₂O₄ に固定したベンチマークでは、補正を加えると学習に使っていない構造間の
+エネルギー差の予測誤差が大きくなりました。ファインチューニングでは、ご自身のデータで
+改善を確認できるまではデフォルトの <code class="docutils literal notranslate"><span class="pre">fit_atomref:</span> <span class="pre">False</span></code> を推奨します。</p>
+</div>
+<p>どちらの学習方法でも、CHGNet の初期値をそのまま使うには <code class="docutils literal notranslate"><span class="pre">fit_atomref:</span> <span class="pre">False</span></code> を指定します。
+上の例のようにこの行をコメントアウトしておくと、学習方法に応じたデフォルト値が使われます。
+いずれの場合も学習中は AtomRef を固定し、保存したモデルの予測値にはその寄与が含まれます。</p>
+<p>AtomRef を求める際に組成行列のランクをログに出力します。
+組成が一定の場合はランクが 1 となり、その組成での平均参照エネルギーだけが決まります。
+グランドカノニカルサンプリングを行う場合は、想定する組成変化を学習データに含め、
+学習に使っていない構造でその変化に伴うエネルギー差を検証してください。</p>
 <p>モデル学習、サンプリングの方法に関してはaenetと同様です。</p>
 </section>
 </section>

@@ -226,6 +226,63 @@ K_POINTS gamma
 </li>
 </ul>
 </section>
+<section id="sevennet">
+<h4>SevenNet<a class="headerlink" href="#sevennet" title="Link to this heading">¶</a></h4>
+<ul class="simple">
+<li><p>URL : <a class="reference external" href="https://github.com/MDIL-SNU/SevenNet">https://github.com/MDIL-SNU/SevenNet</a></p></li>
+<li><p>SevenNet 0.10.1 で動作確認済。学習済みモデルを用いたサンプリングは SevenNet 0.13.0 でも確認しています。</p></li>
+<li><p>torch 2.16 以降では動作しないため、 <code class="docutils literal notranslate"><span class="pre">torch&lt;2.16</span></code> の環境が必要です。</p></li>
+<li><p>参照ファイル(参照ファイルの具体例についてはチュートリアル参照)</p>
+<ul>
+<li><p>学習済みモデルを使う場合は、ジョブの投入前にログインノードで <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> を一度実行してください。</p></li>
+<li><p>学習を行う場合: SevenNetのinputファイル <code class="docutils literal notranslate"><span class="pre">input.yaml</span></code> を <code class="docutils literal notranslate"><span class="pre">[train]</span></code> セクションの <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> で設定したディレクトリ内の <code class="docutils literal notranslate"><span class="pre">train</span></code> ディレクトリに設置してください。</p></li>
+</ul>
+</li>
+</ul>
+</section>
+<section id="mace">
+<h4>MACE<a class="headerlink" href="#mace" title="Link to this heading">¶</a></h4>
+<ul class="simple">
+<li><p>URL : <a class="reference external" href="https://github.com/ACEsuit/mace">https://github.com/ACEsuit/mace</a></p></li>
+<li><p>チュートリアルでは <code class="docutils literal notranslate"><span class="pre">mace-torch==0.3.17</span></code> を使用してください。
+このバージョンで、学習済みモデルを用いたサンプリング、一からの学習、
+ファインチューニングの動作を確認しています。
+バージョン 0.3.14 は、チュートリアルのファインチューニングで使用する
+<code class="docutils literal notranslate"><span class="pre">E0s:</span> <span class="pre">estimated</span></code> に対応していません。</p></li>
+<li><p>torch 2.16 以降では動作しないため、 <code class="docutils literal notranslate"><span class="pre">torch&lt;2.16</span></code> の環境が必要です。</p></li>
+<li><p>参照ファイル(参照ファイルの具体例についてはチュートリアル参照)</p>
+<ul>
+<li><p>学習済みモデルを使う場合は、ジョブの投入前にログインノードで <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> を一度実行してください。</p></li>
+<li><p>学習を行う場合: MACEのinputファイル <code class="docutils literal notranslate"><span class="pre">input.yaml</span></code> を <code class="docutils literal notranslate"><span class="pre">[train]</span></code> セクションの <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> で設定したディレクトリ内の <code class="docutils literal notranslate"><span class="pre">train</span></code> ディレクトリに設置してください。
+<code class="docutils literal notranslate"><span class="pre">abics_train</span></code> は出力された <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.model</span></code> をサンプリングに使います。 <code class="docutils literal notranslate"><span class="pre">swa:</span> <span class="pre">true</span></code> の場合は第2段階のモデル <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;_stagetwo.model</span></code> を使います。</p></li>
+</ul>
+</li>
+</ul>
+</section>
+<section id="orb">
+<h4>Orb<a class="headerlink" href="#orb" title="Link to this heading">¶</a></h4>
+<ul class="simple">
+<li><p><a class="reference external" href="https://github.com/orbital-materials/orb-models">https://github.com/orbital-materials/orb-models</a></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">orb-models==0.5.5</span></code> で CPU と GPU の動作を確認しました。学習済みモデルを使用する場合は、ジョブ投入前にログインノードで <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> を実行してください。</p></li>
+</ul>
+</section>
+<section id="chgnet">
+<h4>CHGNet<a class="headerlink" href="#chgnet" title="Link to this heading">¶</a></h4>
+<ul class="simple">
+<li><p>URL : <a class="reference external" href="https://chgnet.lbl.gov/">https://chgnet.lbl.gov/</a></p></li>
+<li><p>CHGNet 0.3.8 で動作確認済。学習済みモデルを用いたサンプリングは CHGNet 0.4.2 でも確認しています。</p></li>
+<li><p>参照ファイル(参照ファイルの具体例についてはチュートリアル参照)</p>
+<ul>
+<li><p>学習済みモデルを使用する場合: abicsのinput.tomlだけで問題ありません</p></li>
+<li><p>学習を行う場合: inputファイル <code class="docutils literal notranslate"><span class="pre">input.yaml</span></code> を <code class="docutils literal notranslate"><span class="pre">[train]</span></code> セクションの <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> で設定したディレクトリ内の <code class="docutils literal notranslate"><span class="pre">train</span></code> ディレクトリに設置してください。</p>
+<ul>
+<li><p>こちらの <code class="docutils literal notranslate"><span class="pre">input.yaml</span></code> はCHGNet側のinputファイルとは異なり、abICS側で定義された形式となっております。詳しくはチュートリアルを参照してください。</p></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</section>
 </section>
 </section>
 <section id="id7">

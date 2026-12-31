@@ -196,6 +196,62 @@ MLIP-3
 
   - Place the input file for MLIP-3 ``input.almtp`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[trainer]`` section.
 
+SevenNet
+********
+
+- URL : https://github.com/MDIL-SNU/SevenNet
+
+- Checked with SevenNet 0.10.1. Sampling with a pretrained model has also been checked with SevenNet 0.13.0.
+
+- Requires ``torch<2.16`` (SevenNet does not work with torch 2.16 or later).
+
+- Reference file (for specific examples of reference files, see the tutorial)
+
+  - For pretrained models, run ``abics_download_model input.toml`` once on the login node before submitting the job.
+
+  - When training a model: place the SevenNet input file ``input.yaml`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[train]`` section.
+
+MACE
+****
+
+- URL : https://github.com/ACEsuit/mace
+
+- Use ``mace-torch==0.3.17`` for the tutorial. We tested sampling with a
+  pretrained model, training from scratch, and fine-tuning with this version.
+  Version 0.3.14 does not support the tutorial's ``E0s: estimated`` setting
+  for fine-tuning.
+
+- Requires ``torch<2.16`` (MACE does not work with torch 2.16 or later).
+
+- Reference file (for specific examples of reference files, see the tutorial)
+
+  - For pretrained models, run ``abics_download_model input.toml`` once on the login node before submitting the job.
+
+  - When training a model: place the MACE input file ``input.yaml`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[train]`` section.
+    ``abics_train`` uses the exported ``<name>.model`` for sampling. With ``swa: true``, it uses the stage-two model ``<name>_stagetwo.model``.
+
+Orb
+***
+
+- https://github.com/orbital-materials/orb-models
+
+- Checked with ``orb-models==0.5.5`` on CPU and GPU. Run ``abics_download_model input.toml`` on the login node before sampling with pretrained weights.
+
+CHGNet
+******
+
+- URL : https://chgnet.lbl.gov/
+
+- Checked with CHGNet 0.3.8. Sampling with a pretrained model has also been checked with CHGNet 0.4.2.
+
+- Reference file (for specific examples of reference files, see the tutorial)
+
+  - When using a pretrained model: only the abICS ``input.toml`` is needed.
+
+  - When training a model: place an input file ``input.yaml`` in the ``train`` directory in the directory set in the ``base_input_dir`` of the ``[train]`` section.
+
+    - This ``input.yaml`` is not a CHGNet input file; its format is defined by abICS. See the tutorial for details.
+
 Creating a set of training data
 --------------------------------
 

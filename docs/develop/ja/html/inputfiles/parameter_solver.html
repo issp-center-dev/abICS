@@ -132,6 +132,26 @@ run_scheme = 'mpi_spawn_ready'
 <li><p>MLIP-3を利用します.</p></li>
 </ul>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sevennet</span></code></p>
+<ul>
+<li><p>SevenNetを利用します.</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mace</span></code></p>
+<ul>
+<li><p>MACEを利用します.</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chgnet</span></code></p>
+<ul>
+<li><p>CHGNetを利用します.</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">orb</span></code></p>
+<ul>
+<li><p>Orbを利用します.</p></li>
+</ul>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">user</span></code></p>
 <ul>
 <li><p>ユーザー定義のソルバーを利用します.</p></li>
@@ -158,14 +178,172 @@ run_scheme = 'mpi_spawn_ready'
 リスト形式で複数設定した場合は、各々の入力を使った計算が順番に実行されます. 2番目以降の計算では、前の計算の最終ステップでの構造が初期座標として用いられ, 最後の計算のエネルギーが使用されます. 例えば、1つ目の入力ファイルで精度を犠牲にして高速な構造最適化を行い、2番目以降の入力ファイルで高精度な設定で構造最適化を行うといったことが可能にります. あるいは、格子ベクトルの緩和を行う場合に、設定した平面波カットオフに基づいて計算メッシュをリセットするために同じ入力の計算を複数回実行するといったことも可能です.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">perturb</span></code></p>
-<p><strong>形式 :</strong> float型</p>
+<p><strong>形式 :</strong> float型または <code class="docutils literal notranslate"><span class="pre">false</span></code></p>
 <p><strong>説明 :</strong>
-対称性が良い構造を入力にしてしまうと、構造最適化が鞍点で止まってしまいがちである。これを避けるため、各原子をこのパラメータに比例するようにランダムに変位させたものを初期構造とする。0.0あるいはfalseに設定することも可能. デフォルト値 = 0.0.</p>
+ソルバーを呼び出す前に、abICS は移動可能な各原子をランダムな方向に
+指定した距離だけ変位させます。単位は Å、デフォルトは <code class="docutils literal notranslate"><span class="pre">0.1</span></code> です。
+固定された座標成分は変化しません。
+この変位により、対称性の高い構造で最適化が鞍点にとどまるのを防げる場合があります。
+変位を加えない場合は <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> または <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">false</span></code> を指定します。</p>
+<p>SevenNet、MACE、CHGNet、Orb で <code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> として構造最適化を省いても、
+デフォルトでは初期変位が加わります。そのため、同じ原子配置を繰り返し評価しても
+エネルギーが異なる場合があります。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">ignore_species</span></code></p>
 <p><strong>形式 :</strong> list型</p>
 <p><strong>説明 :</strong>
 <code class="docutils literal notranslate"><span class="pre">aenet</span></code> などのニューラルネットワークモデルで「無視」する原子種を指定します. 常に占有率が1のものについては、ニューラルネットワークモデルの訓練および評価時に存在を無視した方が、計算効率が高くなります.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">use_pretrained</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chgnet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;orb&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> bool型</p>
+<p><strong>説明 :</strong>
+デフォルト (<code class="docutils literal notranslate"><span class="pre">true</span></code>) では, モデル名を指定して学習済みモデルを利用します.
+手元のモデルを <code class="docutils literal notranslate"><span class="pre">checkpoint</span></code> または <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> から読み込む場合は <code class="docutils literal notranslate"><span class="pre">false</span></code> を指定します.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pretrained</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chgnet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;orb&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> str型</p>
+<p><strong>説明 :</strong>
+<code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">true</span></code> の場合に利用する学習済みモデル名を指定します.
+選択できるモデルはインストールしたパッケージのバージョンによって異なります.</p>
+<p>ジョブの投入前に <code class="docutils literal notranslate"><span class="pre">abics_download_model</span> <span class="pre">input.toml</span></code> を一度実行してください.
+サンプリングと後処理では, パッケージ内またはキャッシュ内のファイルを各ノードで読み込みます.
+モデルが見つからない場合はダウンロードせずに停止します.</p>
+<ul class="simple">
+<li><p>SevenNet のデフォルトは <code class="docutils literal notranslate"><span class="pre">&quot;7net-0&quot;</span></code> です. 複数の計算条件で学習したモデルでは <code class="docutils literal notranslate"><span class="pre">modal</span></code> も指定します.</p></li>
+<li><p>MACE のデフォルトはバージョンによって異なります. 0.3.17 では <code class="docutils literal notranslate"><span class="pre">&quot;medium-mpa-0&quot;</span></code> です. サイズを選ぶ場合は, 例えば <code class="docutils literal notranslate"><span class="pre">pretrained</span> <span class="pre">=</span> <span class="pre">&quot;small&quot;</span></code> と指定します.</p></li>
+<li><p>CHGNet では <code class="docutils literal notranslate"><span class="pre">CHGNet.load()</span></code> のデフォルトモデルを使います. <code class="docutils literal notranslate"><span class="pre">&quot;0.3.0&quot;</span></code> や <code class="docutils literal notranslate"><span class="pre">&quot;r2scan&quot;</span></code> などを指定できます.</p></li>
+<li><p>Orb のデフォルトは <code class="docutils literal notranslate"><span class="pre">&quot;orb-v3-conservative-20-omat&quot;</span></code> です。ローカルの重みにはこの構成を使ってください。</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">modal</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> str型</p>
+<p><strong>説明 :</strong>
+複数の計算条件で学習した SevenNet モデル (multi-fidelity モデル) で, どの条件に対応する予測を使うかを指定します.
+例えば <code class="docutils literal notranslate"><span class="pre">&quot;7net-mf-0&quot;</span></code> では <code class="docutils literal notranslate"><span class="pre">&quot;PBE&quot;</span></code> または <code class="docutils literal notranslate"><span class="pre">&quot;R2SCAN&quot;</span></code> を指定します.
+手元のモデルでも使用できます. 大文字と小文字はモデル内の表記に合わせてください.
+単一の計算条件で学習したモデルでは省略します.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">checkpoint</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chgnet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;orb&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> str型</p>
+<p><strong>説明 :</strong>
+選択したソルバーで読み込めるモデルファイルのパスを指定します.
+<code class="docutils literal notranslate"><span class="pre">use_pretrained</span> <span class="pre">=</span> <span class="pre">false</span></code> とし, <code class="docutils literal notranslate"><span class="pre">pretrained</span></code> は省略してください.
+相対パスの基準は abICS を起動したディレクトリです.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"mace"</span>
+<span class="n">use_pretrained</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">checkpoint</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./models/my_model.model"</span>
+</pre></div>
+</div>
+<p>この設定では一つのファイルを指定します. <code class="docutils literal notranslate"><span class="pre">abics_train</span></code> でモデルを更新する能動学習や,
+複数の入力ディレクトリを使用する場合は <code class="docutils literal notranslate"><span class="pre">checkpoint</span></code> を省略してください.
+各 <code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code> から <code class="docutils literal notranslate"><span class="pre">deployed.pth</span></code> (SevenNet), <code class="docutils literal notranslate"><span class="pre">deployed.model</span></code> (MACE),
+<code class="docutils literal notranslate"><span class="pre">deployed.pth.tar</span></code> (CHGNet), <code class="docutils literal notranslate"><span class="pre">deployed.ckpt</span></code> (Orb) を読み込みます.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">relax</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chgnet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;orb&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> bool型</p>
+<p><strong>説明 :</strong>
+デフォルト (<code class="docutils literal notranslate"><span class="pre">true</span></code>) では, 原子位置を最適化してからエネルギーを評価します.
+<code class="docutils literal notranslate"><span class="pre">config.base_structure</span></code> および <code class="docutils literal notranslate"><span class="pre">config.defect_structure.groups</span></code> の <code class="docutils literal notranslate"><span class="pre">relaxation</span></code> で,
+各原子が移動できる方向を直交座標系で指定します. 例えば, セルを固定した状態で
+<code class="docutils literal notranslate"><span class="pre">[true,</span> <span class="pre">false,</span> <span class="pre">true]</span></code> を指定すると, y 座標を固定し, x 方向と z 方向のみ移動を許します.
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> を指定すると, 原子位置とセルのどちらも最適化しません.
+入力座標のままエネルギーを評価するには、併せて <code class="docutils literal notranslate"><span class="pre">perturb</span> <span class="pre">=</span> <span class="pre">0.0</span></code> を指定してください。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">relax_cell</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chgnet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;orb&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> bool型</p>
+<p><strong>説明 :</strong>
+デフォルト (<code class="docutils literal notranslate"><span class="pre">false</span></code>) ではセルを固定します. <code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">true</span></code> を指定すると,
+原子位置とともにセルの形状と体積を最適化します. この場合, 応力を計算できるモデルが必要です.
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> の場合はこの設定を無視します.</p>
+<p>固定した座標成分が一つでもある場合, abICS は警告を出してセルの最適化を続けます.
+全方向に固定した原子の分率座標は保たれますが, セルの変形に伴って直交座標は変わることがあります.
+一部の方向のみ固定した場合も, 固定した座標成分が変わることがあります.
+固定した直交座標を保つには <code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">false</span></code> を指定してください.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fmax</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chgnet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;orb&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> float型</p>
+<p><strong>説明 :</strong>
+力の最大値がこのしきい値を下回ると収束と判定します (デフォルトは 0.02 eV/Å).
+<code class="docutils literal notranslate"><span class="pre">relax_cell</span> <span class="pre">=</span> <span class="pre">true</span></code> の場合, 応力から求めたセルに対する力にもこのしきい値を適用します.
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">true</span></code> の場合のみ使用されます.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">max_steps</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chgnet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;orb&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> 正の整数</p>
+<p><strong>説明 :</strong>
+各段階の最適化におけるステップ数の上限です (デフォルトは 500).
+最終段階で上限までに収束しなかった場合, 未収束のエネルギーを使わないように,
+abICS はエラーを出してサンプリングを停止します.
+モンテカルロ法のステップ数とは独立に設定できます.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">optimizer</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chgnet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;orb&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> str型</p>
+<p><strong>説明 :</strong>
+構造最適化に用いる ASE のアルゴリズムを
+<code class="docutils literal notranslate"><span class="pre">&quot;BFGS&quot;</span></code> (デフォルト), <code class="docutils literal notranslate"><span class="pre">&quot;LBFGS&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;FIRE&quot;</span></code> から選びます.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">optimizer_options</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chgnet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;orb&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> TOML テーブル</p>
+<p><strong>説明 :</strong>
+選択したアルゴリズムのパラメータを指定します. 省略した項目には ASE のデフォルト値を使います.
+各パラメータには正の値を指定してください. <code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> の場合,
+アルゴリズムに関する設定と <code class="docutils literal notranslate"><span class="pre">max_steps</span></code> は無視されます.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">BFGS</span></code> では <code class="docutils literal notranslate"><span class="pre">maxstep</span></code> と <code class="docutils literal notranslate"><span class="pre">alpha</span></code> を指定できます.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LBFGS</span></code> では上記に加えて <code class="docutils literal notranslate"><span class="pre">memory</span></code> (整数) と <code class="docutils literal notranslate"><span class="pre">damping</span></code> を指定できます.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">FIRE</span></code> では <code class="docutils literal notranslate"><span class="pre">maxstep</span></code>, <code class="docutils literal notranslate"><span class="pre">dt</span></code> (初期時間刻み), <code class="docutils literal notranslate"><span class="pre">dtmax</span></code> (最大時間刻み) を指定できます.</p></li>
+</ul>
+<p>以下の例では, 各構造を FIRE 法で最大 500 ステップまで最適化します.
+<code class="docutils literal notranslate"><span class="pre">maxstep</span></code> は 1 ステップの移動量の上限 (Å), <code class="docutils literal notranslate"><span class="pre">max_steps</span></code> はステップ数の上限です.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sevennet"</span>
+<span class="n">relax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">fmax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
+<span class="n">max_steps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">500</span>
+<span class="n">optimizer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"FIRE"</span>
+<span class="n">optimizer_options</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">maxstep</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="mf">0.1</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="mf">0.05</span><span class="w"> </span><span class="p">}</span>
+</pre></div>
+</div>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">relaxation_stages</span></code> (<code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> の SevenNet, MACE, CHGNet, Orb のみ)</p>
+<p><strong>形式 :</strong> 1 個以上の TOML テーブルの配列</p>
+<p><strong>説明 :</strong>
+各配置の構造最適化を複数の段階に分けるには, 実行する順に
+<code class="docutils literal notranslate"><span class="pre">[[sampling.solver.relaxation_stages]]</span></code> を 1 段階につき一つ記述します.
+次の例では, まず FIRE 法で初期構造に働く大きな力を小さくし, 続いて BFGS 法で
+より厳しい収束条件まで最適化します. どちらの段階でも原子位置とセルを最適化します.</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[sampling.solver]</span>
+<span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sevennet"</span>
+<span class="n">relax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">relax_cell</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
+<span class="k">[[sampling.solver.relaxation_stages]]</span>
+<span class="n">optimizer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"FIRE"</span>
+<span class="n">fmax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.2</span>
+<span class="n">max_steps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">200</span>
+
+<span class="k">[[sampling.solver.relaxation_stages]]</span>
+<span class="n">optimizer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"BFGS"</span>
+<span class="n">fmax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.04</span>
+<span class="n">max_steps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1000</span>
+</pre></div>
+</div>
+<p>FIRE 法で 200 ステップ以内に収束しなくても, その時点の原子位置とセルを引き継いで
+BFGS 法を開始します. 最適化アルゴリズムは段階ごとに初期化し, モデル, 原子の移動制限,
+<code class="docutils literal notranslate"><span class="pre">relax_cell</span></code> の設定は全段階で共通です. 収束が必須なのは最終段階だけです.
+エネルギーや力の計算でエラーが発生した場合は, どの段階でも計算を停止します.</p>
+<p>共通の設定は最初の段階より前に記述してください. 段階を指定する場合,
+<code class="docutils literal notranslate"><span class="pre">optimizer</span></code>, <code class="docutils literal notranslate"><span class="pre">fmax</span></code>, <code class="docutils literal notranslate"><span class="pre">max_steps</span></code>, <code class="docutils literal notranslate"><span class="pre">optimizer_options</span></code> は各段階のテーブルにのみ記述します.
+各段階で省略した項目には 1 段階の場合と同じデフォルト値を使います.
+例えば, FIRE 法の初期時間刻みを変更するには, 最初の段階のテーブルに
+<code class="docutils literal notranslate"><span class="pre">optimizer_options</span> <span class="pre">=</span> <span class="pre">{</span> <span class="pre">dt</span> <span class="pre">=</span> <span class="pre">0.05</span> <span class="pre">}</span></code> を追加します.</p>
+<p>段階の指定を省略すると, <code class="docutils literal notranslate"><span class="pre">[sampling.solver]</span></code> の設定で 1 段階の最適化を行います.
+<code class="docutils literal notranslate"><span class="pre">relax</span> <span class="pre">=</span> <span class="pre">false</span></code> の場合はすべての段階を省略します.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">device</span></code> (<code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">&quot;sevennet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chgnet&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;orb&quot;</span></code> のみ)</p>
+<p><strong>形式 :</strong> str型</p>
+<p><strong>説明 :</strong>
+モデルの評価に用いるデバイスを指定します (例: <code class="docutils literal notranslate"><span class="pre">&quot;cpu&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;cuda&quot;</span></code>). デフォルト値 = &quot;cpu&quot;.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">run_scheme</span></code> (<code class="docutils literal notranslate"><span class="pre">sampling.solver</span></code> のみ)</p>
 <p><strong>形式 :</strong> str型</p>

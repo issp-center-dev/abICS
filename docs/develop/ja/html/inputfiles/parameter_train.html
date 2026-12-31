@@ -62,7 +62,7 @@
 <p><strong>形式 :</strong> str型</p>
 <p><strong>説明 :</strong>
 訓練データから配置エネルギー予測モデルを学習する学習器の設定を行います.
-aenet, nequip, mlip_3を利用できます.</p>
+aenet, nequip, allegro, mlip_3, sevennet, mace, chgnetを利用できます.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">base_input_dir</span></code></p>
 <p><strong>形式 :</strong> str型</p>
@@ -117,6 +117,33 @@ aenet, nequip, mlip_3を利用できます.</p>
 </ul>
 </div></blockquote>
 </li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">'sevennet'</span></code></p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">train</span></code></p>
+<blockquote>
+<div><ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">sevenn</span></code> へのパスを指定します.</p></li>
+</ul>
+</div></blockquote>
+</li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">'mace'</span></code></p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">train</span></code></p>
+<blockquote>
+<div><ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">mace_run_train</span></code> へのパスを指定します.</p></li>
+</ul>
+</div></blockquote>
+</li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">type</span> <span class="pre">=</span> <span class="pre">'chgnet'</span></code></p>
+<ul class="simple">
+<li><p>学習は abICS 内部で実行されるため, 値は使用されません (ただし <code class="docutils literal notranslate"><span class="pre">exe_command</span></code> 自体は省略できません).</p></li>
 </ul>
 </li>
 </ul>

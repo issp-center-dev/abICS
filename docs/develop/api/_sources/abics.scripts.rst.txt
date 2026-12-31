@@ -9,6 +9,7 @@ Submodules
 
    abics.scripts.abicsRXsepT
    abics.scripts.activelearn
+   abics.scripts.download_model
    abics.scripts.gen_aenet_input
    abics.scripts.main
    abics.scripts.main_dft_latgas
