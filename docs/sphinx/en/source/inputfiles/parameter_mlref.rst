@@ -116,9 +116,13 @@ Key words
 
   - ``retries``
 
-    **Format :** int (>= 0, default: 1)
+    **Format :** int (>= 0, default: 0 for native MLIPs, 1 for external solvers)
 
-    **Description :** How many times a failed solver run (abnormal exit, time-out, unreadable output) is repeated.
+    **Description :** Number of additional attempts after a solver run fails.
+    Each native MLIP retry starts from the same saved geometry. If a relaxation
+    reaches ``max_steps`` without converging, a retry usually repeats the same work.
+    TorchSim can still split a failed batch into smaller groups when ``retries = 0``.
+
     If configurations still fail, ``abics_mlref`` reports them, exits with status 1 and does not update ``ALloop.progress``;
     after removing the cause, rerunning ``abics_mlref`` calculates only the failed configurations.
 

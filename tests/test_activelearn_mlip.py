@@ -368,6 +368,13 @@ class TestNativeReferences(unittest.TestCase):
         self.step()
         self.assertEqual(len(self.seen), 3)
 
+    def test_unconverged_relaxation_is_not_repeated_by_default(self):
+        del self.root["mlref"]["integrated"]
+        self.fail_second()
+        self.assertEqual(self.solver.path_to_solver.call_count, 2)
+        self.step()
+        self.assertEqual(self.solver.path_to_solver.call_count, 3)
+
     def test_retry_uses_same_input_and_calculator(self):
         self.root["mlref"]["integrated"]["retries"] = 1
         self.solver.path_to_solver.side_effect = [RuntimeError("temporary failure"), None, None]
@@ -487,6 +494,7 @@ class TestNativeReferences(unittest.TestCase):
             self.assertIn("Mg", Structure.from_file(f"AL0/{r}/structure.0.vasp").symbol_set)
 
     def test_batch_resume_after_partial_failure(self):
+        del self.root["mlref"]["integrated"]
         backend = self.batch()
         ref = self.root["mlref"]
         ref["ndata"] = 3
@@ -522,6 +530,7 @@ class TestNativeReferences(unittest.TestCase):
         backend.load.assert_not_called()
 
     def test_batch_split_and_interrupted_write(self):
+        del self.root["mlref"]["integrated"]
         backend = self.batch()
         sizes = []
 

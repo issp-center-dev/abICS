@@ -93,7 +93,8 @@ class IntegratedParams:
     retries: int = 1
     """How many times a failed (or timed-out) solver run is repeated.
 
-    libEnsemble's MPIExecutor additionally relaunches a run that ends within
+    Native MLIPs default to zero retries because each attempt starts from
+    the same geometry. libEnsemble's MPIExecutor additionally relaunches a run that ends within
     ``fail_time`` (2 s) of its launch as a launch failure, up to
     ``max_launch_attempts`` (5) times with growing delays; those relaunches
     are not counted here (documented in the parameter reference)."""
@@ -107,13 +108,13 @@ class IntegratedParams:
     "Cores (libEnsemble resource sets) available to the solver runs (0: nworkers * nprocs)"
 
     @classmethod
-    def from_dict(cls, d: dict) -> "IntegratedParams":
+    def from_dict(cls, d: dict, *, native: bool = False) -> "IntegratedParams":
         params = cls()
         params.nworkers = int(d.get("nworkers", 1))
         params.nprocs = int(d.get("nprocs", 1))
         params.nthreads = int(d.get("nthreads", 1))
         params.timeout = float(d.get("timeout", 0.0))
-        params.retries = int(d.get("retries", 1))
+        params.retries = int(d.get("retries", 0 if native else params.retries))
         params.output_wait = float(d.get("output_wait", 10.0))
         params.scratch_dir = os.path.expandvars(os.path.expanduser(str(d.get("scratch_dir", ""))))
         params.copy_back_exclude = list(d.get("copy_back_exclude", []))
@@ -708,7 +709,7 @@ def run_integrated_step(params_root) -> int:
     options = params_root["mlref"].get("integrated", {})
     batch_size = reference_batch_size(params_root["mlref"])
     native = native_reference(params_root["mlref"])
-    ip = IntegratedParams.from_dict(options)
+    ip = IntegratedParams.from_dict(options, native=native)
     alparams = ALParams.from_dict(params_root["mlref"]["solver"])
     mcparams = DFTParams.from_dict(params_root["sampling"]["solver"])
     configparams = DFTConfigParams.from_dict(params_root["config"])
