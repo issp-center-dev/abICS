@@ -3,9 +3,9 @@
 [mlref] section
 -------------------------------
 
-Set options for retrieving only atomic configurations from the results of RXMC calculations.
-This is used, for example, to evaluate the accuracy of neural network models and to extend the training data.
-The file format is as follows.
+Choose how to generate reference data for training and evaluating an on-lattice model.
+The first step (AL0) uses random configurations. Later steps select configurations
+from each replica of the preceding Monte Carlo run.
 
   ::
 
@@ -58,6 +58,138 @@ Key words
 
     **Description :** Seed of the random number generator. A positive value makes the initial random configurations, the perturbation of the atomic coordinates (``perturb``) and the ``sampler = "random"`` selection reproducible (replica ``i`` uses ``seed + 137 * i``). With 0 the seed is not fixed.
 
+- Execution mode
+
+  - ``exec_mode``
+
+    **Format :** string ("staged" or "integrated", default: "staged")
+
+    **Description :** How ``abics_mlref`` runs.
+
+          - "staged"
+
+            The conventional mode. ``abics_mlref`` writes the input files of the first-principles solver and exits;
+            the user runs the solver and then runs ``abics_mlref`` again to collect the results
+            (``abics_mlref`` is run with ``nreplicas`` MPI processes).
+
+          - "integrated"
+
+            Run ``abics_mlref input.toml`` **once per step without mpiexec or srun**.
+            This process prepares configurations, evaluates them and collects the results.
+            It uses serial logging unless you supply a ``[log]`` section.
+
+            SevenNet, MACE, CHGNet and Orb run directly in this process. See the example below.
+            For external solvers install libEnsemble (``pip install libensemble``), set
+            ``path`` and ``run_scheme = "subprocess"`` in ``[mlref.solver]``, and configure
+            ``[mlref.integrated]``. libEnsemble launches the solver with MPI and splits
+            command lines on whitespace. Keep the working directory and ``scratch_dir``
+            free of spaces. A rerun skips completed stages.
+
+- ``[mlref.integrated]`` subsection (for ``exec_mode = "integrated"``)
+
+  Native MLIPs accept only ``retries``. The other options are for external solvers,
+  and setting one of them with a native MLIP stops with an error.
+
+  - ``nworkers``
+
+    **Format :** int (natural number, default: 1)
+
+    **Description :** Number of solver runs executed at the same time (libEnsemble workers).
+
+  - ``nprocs``
+
+    **Format :** int (natural number, default: 1)
+
+    **Description :** MPI processes per solver run.
+
+  - ``nthreads``
+
+    **Format :** int (natural number, default: 1)
+
+    **Description :** Threads per MPI process (passed to the solver's command-line generator).
+
+  - ``timeout``
+
+    **Format :** float (seconds, default: 0)
+
+    **Description :** Time limit of one solver run; a run exceeding it is killed and counted as failed. 0 means no limit.
+
+  - ``retries``
+
+    **Format :** int (>= 0, default: 0 for native MLIPs, 1 for external solvers)
+
+    **Description :** Number of additional attempts after a solver run fails.
+    Each native MLIP retry starts from the same saved geometry. If a relaxation
+    reaches ``max_steps`` without converging, a retry usually repeats the same work.
+    TorchSim can still split a failed batch into smaller groups when ``retries = 0``.
+
+    If configurations still fail, ``abics_mlref`` reports them, exits with status 1 and does not update ``ALloop.progress``;
+    after removing the cause, rerunning ``abics_mlref`` calculates only the failed configurations.
+
+    Independently of this count, libEnsemble's ``MPIExecutor`` treats a solver run that ends within 2 seconds of
+    its launch as a launch failure and relaunches it up to 5 times, waiting 5, 10, 15 and 20 seconds in between,
+    with the same output files. These relaunches are not counted in ``retries`` and do not appear in the attempt
+    counts of ``abics_mlref.done`` or of the error messages. A solver that exits at once (a missing executable or
+    input, for example) therefore takes about 50 seconds per attempt before the failure is reported
+    (the relaunches are logged as ``(Retry n)`` in ``AL<n>/libE/ensemble.log``).
+
+  - ``output_wait``
+
+    **Format :** float (seconds, default: 10)
+
+    **Description :** Maximum time to wait, after the solver exited, until its output can be read.
+    On a shared file system the files written by another node may become visible with a delay, so reading is retried for this long.
+
+  - ``scratch_dir``
+
+    **Format :** string (default: empty; ``~`` and environment variables are expanded)
+
+    **Description :** If set, the solver input is copied to ``abics_mlref_ALn_<unique>/`` under this directory, the solver runs
+    there, and afterwards the outputs are copied back to ``ALn/RANK/inputXX/baseinputK`` and the scratch copy is removed
+    (each invocation uses a separate scratch tree; a forcibly killed run may leave a tree for manual cleanup).
+    If empty, the solver runs in place.
+    The copy is made on the node where ``abics_mlref`` runs, so **the directory must be visible under the same path
+    from the nodes where the solver runs** (a shared scratch file system, or a node-local directory in a single-node job).
+    A node-local directory in a multi-node job is not supported yet.
+
+  - ``copy_back_exclude``
+
+    **Format :** list of strings (default: empty)
+
+    **Description :** Patterns of files not copied back from ``scratch_dir`` (e.g. ``["*.wfc*", "*.save"]``).
+    A pattern is matched against the file name, its relative path and every directory name on the path, so
+    ``"*.save"`` excludes the whole ``pwscf.save/`` directory. The machinefiles of the MPI launcher are always excluded.
+
+  - ``cores``
+
+    **Format :** int (default: 0)
+
+    **Description :** Total number of cores (libEnsemble resource sets) given to the solver runs; each run takes ``nprocs`` of them.
+    0 means ``nworkers * nprocs``. Values smaller than ``nprocs`` are rejected. Make sure that ``nworkers * nprocs``
+    (or ``cores``) fits into the cores allocated to the job; allocations spanning several nodes are not checked.
+
+  Example::
+
+        [mlref]
+        nreplicas = 8
+        ndata = 50
+        exec_mode = "integrated"
+
+        [mlref.integrated]
+        nworkers = 16     # 16 DFT runs at a time
+        nprocs = 8        # 8 MPI processes each
+        timeout = 3600
+        retries = 1
+        scratch_dir = "/scratch/$USER"
+        copy_back_exclude = ["*.wfc*"]
+
+        [mlref.solver]
+        type = "qe"
+        path = "pw.x"
+        run_scheme = "subprocess"
+        base_input_dir = "./baseinput_ref"
+        perturb = 0.05
+
 .. - Others
 ..
 ..   -  ``output_frequency``
@@ -65,3 +197,148 @@ Key words
 ..      **Format :** List of int (natural number)
 ..
 ..      **Description :**  The interval at which the placement is extracted is specified in the form of a list of [ ``nsteps`` , ``sample_frequency`` ]. Here, ``nsteps`` specifies the number of steps to be taken out of the number of configurations output by the RXMC calculation (the value of ``nsteps/sample_frequency`` in the ``[replica]`` section) and ``sample_frequency`` specifies the interval at which the configurations are taken out  (the first number of steps to be taken out is fixed at 0).  The input files for the ab initio solver corresponding to that arrangement are created in the respective folders.
+
+Using a pretrained potential for reference data
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For example, use MACE to relax each structure and train ænet to predict its
+relaxed energy from the original lattice configuration. Keep your existing
+``[config]``, ``[train]`` and ``[sampling]`` sections. Replace the reference settings
+in ``input.toml`` with the following example for eight replicas.
+
+.. code-block:: toml
+
+   [mlref]
+   exec_mode = "integrated"
+   nreplicas = 8
+   ndata = 5
+
+   [mlref.solver]
+   type = "mace"
+   pretrained = "small"
+   device = "cuda"
+   perturb = 0.01
+   relax = true
+   relax_cell = true
+
+   [[mlref.solver.relaxation_stages]]
+   optimizer = "FIRE"
+   fmax = 0.2
+   max_steps = 200
+
+   [[mlref.solver.relaxation_stages]]
+   optimizer = "BFGS"
+   fmax = 0.04
+   max_steps = 1000
+
+Install the chosen solver package. Run ``abics_download_model input.toml`` once on
+the login node with a model cache visible to the compute node. Then run
+``abics_mlref input.toml`` in your job. It loads the model once and evaluates
+five configurations per replica (40 in total) in sequence on one GPU.
+Use ``device = "cpu"`` for CPU execution. No solver executable, input template,
+libEnsemble or user-defined Python function is needed.
+
+The same settings work with ``type = "sevennet"``, ``"chgnet"`` or ``"orb"``. Remove
+``pretrained = "small"`` to use the package default or choose a name for that solver.
+For Orb, the default is ``"orb-v3-conservative-20-omat"``. Local Orb checkpoints
+must match this architecture. Orb reference calculations use ``float32-highest``
+with both ASE and TorchSim to reduce the effect of batch size on GPU energies.
+This can be slower than the ``float32-high`` setting used for sampling.
+
+For a local file, replace ``pretrained`` with ``use_pretrained = false`` and
+``checkpoint = "./models/my_model.model"`` (MACE example). Reference jobs never download weights.
+
+FIRE prepares each structure for BFGS. Only the last stage must converge.
+For a static energy, remove both stage tables and set ``relax = false`` and
+``perturb = 0.0``. For fixed Cartesian positions, also keep the cell fixed.
+When coordinates are constrained, keep the ``structure_norel.*.seldyn.npy``
+files saved by sampling alongside the VASP files. Sampling writes these files
+only when ``[mlref.solver]`` already selects an MLIP, so set it before you run
+``abics_sampling``.
+
+After a successful step, run ``abics_train input.toml`` and the usual MPI sampling
+command. Alternatively, configure ``[al]`` and run ``abics_al input.toml`` for the full loop.
+If evaluation stops, rerun the same command. If you moved a local checkpoint,
+update ``checkpoint`` and keep the other solver settings unchanged.
+abICS checks the file's SHA-256 digest and the calculation inputs against
+``AL<n>/mlip.json``. The original checkpoint path is kept for reference.
+Before computing any remaining structures in the same step, abICS checks that
+the solver package, ASE and PyTorch versions match the recorded versions.
+If they differ, restore the original environment to resume. Older manifests
+remain usable with a warning for versions that were never recorded.
+
+Each configuration keeps its unperturbed ``initial.vasp`` and the actual solver
+input in ``baseinput0/input.json``.
+Incomplete results are recalculated from that input without a second perturbation.
+
+Evaluating several structures at once with TorchSim
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+By default, abICS uses ASE to evaluate one structure at a time. For SevenNet,
+MACE or Orb, you can use TorchSim to evaluate several structures together on one
+device. Start with Python 3.12, the solver package and the PyTorch 2.8.0
+build for your CPU or GPU. From the root of the abICS checkout, install
+the tested versions together so pip keeps that PyTorch build.
+
+.. code-block:: sh
+
+   python -m pip install -r examples/active_learning_umlp/requirements-torchsim-base.txt
+
+For Orb, use ``orb-models==0.7.0``. If you use ``orb-models==0.5.5``,
+omit ``[mlref.batch]`` and use ASE. To enable batching, add the following table
+to the example above.
+
+.. code-block:: toml
+
+   [mlref.batch]
+   backend = "torchsim"
+   size = 8
+
+With the tested PyTorch and TorchSim versions, disable TorchDynamo in each
+shell or job script before running ``abics_mlref`` or ``abics_al``. Otherwise,
+compilation can fail as the number of structures in a batch changes.
+
+.. code-block:: sh
+
+   export TORCHDYNAMO_DISABLE=1
+
+Keep ``exec_mode = "integrated"`` and run the same ``abics_mlref`` or
+``abics_al`` command. The model, device and relaxation settings remain in
+``[mlref.solver]``. The 40 configurations in this example are initially
+grouped into five batches of eight across replicas. The number of MPI
+processes for sampling stays the same.
+
+``size`` is a positive integer and defaults to 1. Start small if GPU memory
+is limited. Larger batches can use more memory without improving speed.
+``AL<n>/batch.json`` records the requested size, the largest number of systems
+in a model call (``max_systems``), the number of calls, splits and retries.
+If a batch raises an exception, abICS splits it in half to isolate failures.
+Only failed structures use the retry budget in ``[mlref.integrated]``.
+You can reduce ``size`` on restart. Keep the backend, model and accelerator
+unchanged to reuse completed results.
+
+TorchSim supports static calculations and FIRE, BFGS and LBFGS relaxation,
+including multiple stages. Each structure stops independently. For a
+completed structure, ``baseinput0/stdout`` records the step count and maximum
+force of each stage. For a structure that did not converge, the same record
+appears in the error message instead.
+With a variable cell the convergence test includes cell forces. To fix
+whole atoms, set ``relax_cell = false``. For partial Cartesian constraints
+or CHGNet, omit ``[mlref.batch]`` to use ASE. Differences in arithmetic
+and optimizer trajectories can lead to different relaxed energies.
+
+Optional GPU acceleration for SevenNet and MACE
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For the MACE example above, install cuEquivariance (``cuequivariance-torch``
+and the ``cuequivariance-ops-torch`` package for your CUDA version, e.g.
+``cuequivariance-ops-torch-cu12``) and add
+``accelerator = "cueq"`` to ``[mlref.solver]`` alongside ``device = "cuda"``,
+before the first relaxation stage. This works with or without ``[mlref.batch]``.
+
+SevenNet also supports ``"oeq"`` and ``"flash"``. See the
+`SevenNet installation guide <https://sevennet.readthedocs.io/en/stable/user_guide/accelerator.html>`_
+and the ``accelerator`` option in :doc:`parameter_solver`. For example, with
+SevenNet 0.13.0 and a CUDA 12 build of PyTorch, install ``sevenn[cueq12]==0.13.0``
+and use ``accelerator = "cueq"``. Initial compilation may take several minutes.
+Keep the accelerator and its version unchanged to reuse completed reference calculations.

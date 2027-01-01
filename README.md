@@ -9,8 +9,8 @@ NequIP, and Allegro, as well as moment tensor potentials (MTPs) implemented
 in MLIP-3.
 abICS can generate input files for Quantum ESPRESSO, VASP, and OpenMX
 to obtain reference training data. It also supports reference data generated
-with universal machine-learning potentials through its user-defined solver
-interface.
+with universal machine-learning potentials through built-in solvers or a
+user-defined solver.
 
 ## Examples
 
@@ -20,7 +20,8 @@ Input files are provided in the [`examples`](examples) directory.
   models requiring no external solver; a good starting point.
 - [Quantum ESPRESSO active-learning example](examples/active_learning_qe).
 - [Universal-potential spinel tutorial](examples/active_learning_umlp/README.md): train an
-  on-lattice model from Orb reference energies, with batched GPU relaxation via TorchSim
+  on-lattice model of relaxed energies with ænet and run two learning cycles with
+  `abics_al` and SevenNet-Omni
   ([日本語](examples/active_learning_umlp/README.ja.md)).
 
 ## Requirement

@@ -327,6 +327,8 @@ def set_log_handles(
         ch_out = logging.StreamHandler(sys.stdout)
 
         ch_out.setLevel(console_level)
+        # The stderr handler below already reports errors and critical messages.
+        ch_out.addFilter(lambda record: record.levelno < level_errlog)
         ch_out.setFormatter(CFORMATTER)
 
         ch_out.addFilter(_AppFilter(app_name))

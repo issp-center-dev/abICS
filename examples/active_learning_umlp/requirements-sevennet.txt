@@ -1,0 +1,4 @@
+# Install the appropriate PyTorch build first (see README).
+torch==2.8.0
+sevenn==0.13.0
+ase==3.29.0

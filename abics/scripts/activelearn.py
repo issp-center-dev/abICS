@@ -34,6 +34,7 @@ the working directory.  The per-configuration work is done by
 
 from typing import MutableMapping
 
+import argparse
 import sys
 import os
 import datetime
@@ -42,16 +43,13 @@ import numpy as np
 
 from abics import __version__
 
-from abics.mc_mpi import (
-    RX_MPI_init,
-    RefParams,
-)
+from abics.mlref import RefParams
 from abics.applications.latgas_abinitio_interface.defect import (
     defect_config,
     DFTConfigParams,
 )
 from abics.applications.latgas_abinitio_interface.base_solver import SolverBase, create_solver
-from abics.applications.latgas_abinitio_interface.params import ALParams, DFTParams, TrainerParams
+from abics.applications.latgas_abinitio_interface.params import ALParams, DFTParams, TrainerParams, native_reference
 from abics.applications.latgas_abinitio_interface import activelearn as al
 
 from abics.util import exists_on_all_nodes
@@ -110,6 +108,27 @@ def finish_inputs(comm, replica: int, rootdir: str, rundir_list, messages) -> No
 
 
 def main_impl(params_root: MutableMapping):
+    exec_mode = params_root["mlref"].get("exec_mode", "staged")
+    if exec_mode == "integrated":
+        # one non-MPI process generates the inputs, runs the solver and collects results
+        from abics.applications.latgas_abinitio_interface.activelearn_integrated import (
+            main_integrated,
+        )
+
+        main_integrated(params_root)
+        return
+    if exec_mode != "staged":
+        logger.error(f"Unknown [mlref] exec_mode = '{exec_mode}' (use 'staged' or 'integrated')")
+        sys.exit(1)
+
+    if "batch" in params_root["mlref"]:
+        sys.exit('For [mlref.batch] set [mlref] exec_mode = "integrated" and run without mpiexec.')
+    if native_reference(params_root["mlref"]):
+        sys.exit('For native MLIP references set [mlref] exec_mode = "integrated" and run without mpiexec.')
+
+    # imported here so that the integrated mode never initializes MPI
+    from abics.sampling.mc_mpi import RX_MPI_init
+
     rxparams = RefParams.from_dict(params_root["mlref"])
     ndata = rxparams.ndata
     # the sampler that produced the MC* directories (same default as abics_sampling)
@@ -387,13 +406,34 @@ def main():
     now = datetime.datetime.now()
 
     import toml
-    tomlfile = sys.argv[1] if len(sys.argv) > 1 else "input.toml"
+    parser = argparse.ArgumentParser(description="Run an active-learning reference step.")
+    parser.add_argument("tomlfile", nargs="?", default="input.toml")
+    parser.add_argument("--driver-step", type=int, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    tomlfile = args.tomlfile
     params_root = toml.load(tomlfile)
 
+    log_params = dict(params_root.get("log", {}))
+    if args.driver_step is not None:
+        # abics_al captures this process's output in its own per-step log.
+        from abics.applications.latgas_abinitio_interface.activelearn_integrated import (
+            newest_mc_index as integrated_mc_index,
+        )
+
+        if not native_reference(params_root["mlref"]) or integrated_mc_index(os.getcwd()) != args.driver_step:
+            sys.exit(f"Expected a native MLIP reference step AL{args.driver_step}. Check the input and MC directories.")
+        params_root["mlref"]["exec_mode"] = "integrated"
+        log_params = {"console": "serial"}
+    if params_root.get("mlref", {}).get("exec_mode", "staged") == "integrated":
+        # the integrated mode is a single non-MPI process: the default logger
+        # setup would initialize MPI (singleton) before the solver runs are
+        # launched, so log serially unless the user configured [log] explicitly
+        log_params.setdefault("console", "serial")
+        log_params.setdefault("logfile_mode", "serial")
     loggers.set_log_handles(
         app_name="activelearn",
         level=logging.INFO,
-        params=params_root.get("log", {}))
+        params=log_params)
 
     logger.info(f"Running abics_mlref (abICS v{__version__}) on {now}")
     logger.info(f"-Reading input from: {tomlfile}")

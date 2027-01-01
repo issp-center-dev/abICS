@@ -14,22 +14,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see http://www.gnu.org/licenses/.
 
+from functools import lru_cache
 from pathlib import Path
 
 from pymatgen.core import Structure
 from abics.applications.latgas_abinitio_interface import naive_matcher
 
-mapper = naive_matcher.naive_mapping
-spinel_struct = Structure.from_file(Path(__file__).with_name("MgAl2O4.vasp"))
 
-asite_ids = spinel_struct.indices_from_symbol("Mg")
+@lru_cache(maxsize=None)
+def _mg_sites(repeats):
+    normal = Structure.from_file(Path(__file__).with_name("MgAl2O4.vasp"))
+    if repeats > 1:
+        normal.make_supercell([repeats] * 3)
+    return Structure.from_sites([site for site in normal if site.species_string == "Mg"])
+
+
+def _inversion(structure, repeats):
+    # Only the tetrahedral sites of normal spinel enter the denominator.
+    mapping = naive_matcher.naive_mapping(_mg_sites(repeats), structure)
+    return sum(structure[i].species_string == "Al" for i in mapping) / len(mapping)
+
+
 def calc_DOI(structure):
-    mapping = mapper(spinel_struct, structure)
-    x = 0
-    species = structure.species
-    species = [str(sp) for sp in species]
-    for i in asite_ids:
-        if species[mapping[i]] == "Al":
-            x += 1
-    x /= float(len(asite_ids))
-    return x
+    return _inversion(structure, 1)
+
+
+def calc_DOI_2x2x2(structure):
+    return _inversion(structure, 2)

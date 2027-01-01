@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-from mpi4py import MPI
 from abics.scripts import activelearn as script
 from abics.applications.latgas_abinitio_interface.openmx import OpenMXSolver, OpenMXInputFile
 
@@ -38,6 +37,10 @@ def copy_outputs(stage, name):
 
 class TestStagedOpenMXNames(unittest.TestCase):
     def invoke(self, root, params):
+        # Imported here: the integrated launcher test imports this module's
+        # helpers and must not initialize MPI before it starts its solver runs.
+        from mpi4py import MPI
+
         cwd = os.getcwd()
         try:
             os.chdir(root)

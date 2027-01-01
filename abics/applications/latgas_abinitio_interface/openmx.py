@@ -17,6 +17,9 @@
 from __future__ import annotations
 
 from collections import namedtuple
+from contextlib import contextmanager
+from pathlib import Path
+import re
 import os
 import subprocess
 
@@ -202,6 +205,30 @@ class OpenMXSolver(SolverBase):
                     os.unlink(path)
                 except FileNotFoundError:
                     pass
+
+        @contextmanager
+        def execution_directory(self, rundir):
+            """Direct OpenMX output to the actual execution directory.
+
+            For scratch execution the copied input still names the original
+            stage directory. Rewrite only its directory setting temporarily;
+            preserve all other settings and restore the input before copy-back.
+            """
+            name = self.base_openmx_input["System.Name"][0]
+            path = Path(rundir) / (name + ".dat")
+            original = path.read_bytes()
+            replacement = b"System.CurrrentDirectory " + os.fsencode(os.path.abspath(rundir) + os.sep)
+            modified, count = re.subn(
+                rb"(?im)^[ \t]*System\.CurrrentDirectory[ \t]+[^\r\n]*",
+                lambda _: replacement, original,
+            )
+            if not count:
+                modified = original + b"\n" + replacement + b"\n"
+            try:
+                path.write_bytes(modified)
+                yield
+            finally:
+                path.write_bytes(original)
 
         def validate_run(self, rundir):
             """Reject zero-exit runs that did not produce fresh results."""

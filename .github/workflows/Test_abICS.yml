@@ -17,7 +17,7 @@ jobs:
       matrix:
         python-version: ['3.9', '3.13']
         numpy-version: ['1.20.0', '1.26.4', 'latest']
-        testname: [Unit, Sampling, ActiveLearnAenet, ActiveLearnNequip, ActiveLearnMLIP-3]
+        testname: [Unit, Sampling, ActiveLearnAenet, ActiveLearnAenetIntegrated, ActiveLearnNequip, ActiveLearnMLIP-3]
         exclude:
           - python-version: '3.13'
             numpy-version: '1.20.0'
@@ -33,6 +33,9 @@ jobs:
           # incompatible rewrite). See the nequip cap in pyproject.toml.
           - python-version: '3.13'
             testname: ActiveLearnNequip
+          # libEnsemble needs numpy >= 1.21
+          - numpy-version: '1.20.0'
+            testname: ActiveLearnAenetIntegrated
         # Each MLIP gets its own environment. Installing abICS on Python 3.13
         # upgrades NumPy 1.26.4, so a second job would test the same dependencies.
         include:
@@ -89,6 +92,14 @@ jobs:
         ActiveLearnAenet ) cd tests/integration/active_learn_aenet
                            sh ./install_aenet.sh
                            sh ./run.sh ;;
+        ActiveLearnAenetIntegrated ) python -m pip install libensemble
+                           python -m unittest tests.test_activelearn_integrated
+                           timeout 180s python -m tests.integration.openmx.test_integrated_launcher
+                           cd tests/integration/active_learn_aenet
+                           sh ./install_aenet.sh
+                           sh ./run_integrated.sh
+                           sh ./run_driver.sh
+                           sh ./run_faults.sh ;;
         ActiveLearnNequip ) cd tests/integration/active_learn_nequip
                             sh ./install_nequip.sh
                             (cd ../../.. && python -m unittest tests.test_nequip)
@@ -99,7 +110,8 @@ jobs:
         SamplingCHGNet ) cd tests/integration/sampling_chgnet
                          sh ./install_chgnet.sh
                          (cd ../../.. && python -m unittest tests.test_chgnet_trainer)
-                         sh ./run.sh ;;
+                         sh ./run.sh
+                         OMP_NUM_THREADS=1 python ../check_mlref_mlip.py ;;
         SamplingOrb ) cd tests/integration/sampling_orb
                       python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
                       python -m pip install orb-models==0.5.5
@@ -107,11 +119,13 @@ jobs:
         SamplingMace ) cd tests/integration/sampling_mace
                        sh ./install_mace.sh
                        (cd ../../.. && OMP_NUM_THREADS=1 python -m unittest tests.test_mace_trainer)
-                       sh ./run.sh ;;
+                       sh ./run.sh
+                       OMP_NUM_THREADS=1 python ../check_mlref_mlip.py ;;
         SamplingSevenNet ) cd tests/integration/sampling_sevennet
                            sh ./install_sevennet.sh
                            (cd ../../.. && python -m unittest tests.test_sevennet_trainer tests.test_mlp_relaxed_structure)
-                           sh ./run.sh ;;
+                           sh ./run.sh
+                           OMP_NUM_THREADS=1 python ../check_mlref_mlip.py ;;
         * ) echo "Unknown testname";;
         esac
     # Without numba, multistep = true runs the Python kernel, so the compiled kernel is tested here in one job.
@@ -142,3 +156,35 @@ jobs:
         python -c "import importlib.util; assert all(importlib.util.find_spec(p) is None for p in ('torch', 'torch_sim', 'orb_models'))"
         python -m unittest -v tests.test_umlp_example
 
+  torchsim-reference:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - solver: sevennet
+            package: sevenn==0.13.0
+          - solver: mace
+            package: mace-torch==0.3.17
+          - solver: orb
+            package: orb-models==0.7.0
+    env:
+      OMP_NUM_THREADS: "1"
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install TorchSim and one reference model
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libopenmpi-dev openmpi-bin
+        python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+        python -m pip install . -r examples/active_learning_umlp/requirements-torchsim-base.txt '${{ matrix.package }}'
+    - name: Check batching and compare with ASE
+      run: |
+        python -m unittest -v tests.test_activelearn_torchsim tests.test_activelearn_mlip
+        if [ "${{ matrix.solver }}" = sevennet ]; then abics_download_model sevennet 7net-omni; fi
+        if [ "${{ matrix.solver }}" = mace ]; then abics_download_model mace small; fi
+        if [ "${{ matrix.solver }}" = orb ]; then abics_download_model orb; fi
+        python tests/integration/check_torchsim.py "${{ matrix.solver }}"

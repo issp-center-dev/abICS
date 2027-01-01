@@ -65,6 +65,7 @@ from abics.applications.latgas_abinitio_interface.base_solver import (
     create_solver,
 )
 from abics.applications.latgas_abinitio_interface.params import DFTParams
+from abics.applications.latgas_abinitio_interface.accelerator import check_accelerators
 from abics.applications.latgas_abinitio_interface.pretrained import check_pretrained_models
 from abics.applications.latgas_abinitio_interface.util import backup_solver_inputs
 
@@ -94,7 +95,7 @@ def postproc_dft_latgas(params_root: MutableMapping):
     if not params_sampling:
         logger.error("sampling section is missing in parameters")
         sys.exit(1)
-    dftparams = DFTParams.from_dict(params_sampling["solver"])
+    nensemble = len(DFTParams.base_input_dirs(params_sampling["solver"]))
     sampler_type = params_sampling.get("sampler", "RXMC")
     params_observer = params_root.get("observer", {})
 
@@ -105,7 +106,6 @@ def postproc_dft_latgas(params_root: MutableMapping):
 
         kB = constants.value("Boltzmann constant in eV/K")
 
-        nensemble = len(dftparams.base_input_dir)
         comm, commEnsemble, commAll = RX_MPI_init(
             rxparams.nreplicas, rxparams.seed, nensemble
         )
@@ -134,7 +134,6 @@ def postproc_dft_latgas(params_root: MutableMapping):
 
         kB = constants.value("Boltzmann constant in eV/K")
 
-        nensemble = len(dftparams.base_input_dir)
         comm, commEnsemble, commAll = RX_MPI_init(
             pamcparams.nreplicas, pamcparams.seed, nensemble
         )
@@ -162,7 +161,6 @@ def postproc_dft_latgas(params_root: MutableMapping):
         prparams = ParallelRandomParams.from_dict(params_sampling)
         nreplicas = prparams.nreplicas
         nprocs_per_replica = prparams.nprocs_per_replica
-        nensemble = len(dftparams.base_input_dir)
         comm, commEnsemble, commAll = RX_MPI_init(
             prparams.nreplicas, prparams.seed, nensemble
         )
@@ -182,7 +180,6 @@ def postproc_dft_latgas(params_root: MutableMapping):
 
         kB = constants.value("Boltzmann constant in eV/K")
 
-        nensemble = len(dftparams.base_input_dir)
         comm, commEnsemble, commAll = RX_MPI_init(
             rxparams.nreplicas, rxparams.seed, nensemble
         )
@@ -205,7 +202,10 @@ def postproc_dft_latgas(params_root: MutableMapping):
         logger.error("Unknown sampler. Exiting...")
         sys.exit(1)
 
+    # Parsing solver options can itself fail on just one rank (SevenNet environment).
+    check_accelerators(commAll, params_root)
     check_pretrained_models(commAll, params_root)
+    dftparams = DFTParams.from_dict(params_sampling["solver"])
     solvers = []
     for i in range(len(dftparams.base_input_dir)):
         solver: SolverBase = create_solver(dftparams.solver, dftparams)

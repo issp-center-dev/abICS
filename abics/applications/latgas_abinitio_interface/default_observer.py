@@ -80,6 +80,7 @@ class DefaultObserver(ObserverBase):
     references: dict[str, Structure] | None
     reference_species: list[str]
     calculators: list
+    save_reference_constraints = False
 
     def __init__(self, comm, Lreload=False, params={}, with_energy=True):
         """
@@ -204,6 +205,11 @@ class DefaultObserver(ObserverBase):
         calc_state.config.structure_norel.to(
             fmt="POSCAR", filename="structure_norel." + str(self.lprintcount) + ".vasp"
         )
+
+        if self.save_reference_constraints:
+            # POSCAR does not preserve abICS's Cartesian component flags.
+            flags = calc_state.config.structure_norel.site_properties["seldyn"]
+            np.save(f"structure_norel.{self.lprintcount}.seldyn.npy", np.asarray(flags, dtype=bool))
 
 
 class EnsembleErrorObserver(DefaultObserver):

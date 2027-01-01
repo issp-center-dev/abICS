@@ -17,16 +17,32 @@ perturb = 0.0
 run_scheme = 'subprocess'
 ignore_species = ["O"]
 
+[al]
+max_iterations = 2
+
 [mlref]
+exec_mode = "integrated"
 nreplicas = 8
 ndata = 5
 
 [mlref.solver]
-type = 'user'
-path = ''
-base_input_dir = ['']  # Current version requires at least one entry
-perturb = 0.01
-ignore_species = []
+type = "sevennet"
+pretrained = "7net-omni"
+modal = "mpa"
+device = "cuda"
+perturb = 0.01  # Allow symmetry-lowering distortions during reference relaxation.
+relax = true
+relax_cell = true
+
+[[mlref.solver.relaxation_stages]]
+optimizer = "FIRE"
+fmax = 0.2
+max_steps = 200
+
+[[mlref.solver.relaxation_stages]]
+optimizer = "BFGS"
+fmax = 0.04
+max_steps = 1000
 
 [train]
 type = 'aenet'

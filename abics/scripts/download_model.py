@@ -12,7 +12,7 @@ from abics.applications.latgas_abinitio_interface.pretrained import (
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Prepare pretrained sampling and observer models on the login node.",
+        description="Prepare pretrained sampling, observer and reference models on the login node.",
         usage="%(prog)s {mace,sevennet,chgnet,orb} [MODEL] | %(prog)s input.toml",
     )
     parser.add_argument("source", help="solver name or path to an abICS input file")
@@ -29,9 +29,9 @@ def main(argv=None):
         else:
             if args.model is not None:
                 parser.error("Specify a solver name before MODEL.")
-            requests = pretrained_models(toml.load(args.source))
+            requests = pretrained_models(toml.load(args.source), include_reference=True)
             if not requests:
-                parser.error("No pretrained sampling or observer models in this file.")
+                parser.error("No pretrained sampling, observer or reference models in this file.")
         for solver, model in requests:
             path = resolve_pretrained_checkpoint(solver, model, allow_download=True)
             print(f"{solver} {model or '(default)'}: {path}")

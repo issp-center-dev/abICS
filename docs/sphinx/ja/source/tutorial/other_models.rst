@@ -397,7 +397,8 @@ SevenNetでは、モデルを学習してからサンプリングを行う事以
     $ abics_download_model sevennet 7net-omat
 
 ``abics_download_model input.toml`` でも、``[sampling.solver]`` と
-``[[observer.solver]]`` で指定したモデルをまとめて準備できます。
+``[[observer.solver]]``、および事前学習済みモデルを使う ``[mlref.solver]`` で
+指定したモデルをまとめて準備できます。
 SevenNet の保存先はパッケージ内または ``~/.cache/sevennet`` です。
 表示されたファイルをすべての計算ノードから読み込めることを確認してください。
 ``abics_sampling`` と ``abics_postproc`` はモデルをダウンロードしません。
@@ -575,7 +576,8 @@ mace-torch 0.3.17 のデフォルトは ``"medium-mpa-0"`` です。小さいモ
 
     $ abics_download_model input.toml
 
-``[sampling.solver]`` と ``[[observer.solver]]`` で指定したモデルをまとめて準備できます。
+``[sampling.solver]`` と ``[[observer.solver]]``、および事前学習済みモデルを使う
+``[mlref.solver]`` で指定したモデルをまとめて準備できます。
 モデル名が分かっていれば、例えば ``abics_download_model mace small`` と直接指定することもできます。
 
 ``abics_sampling`` と ``abics_postproc`` はモデルをダウンロードしません。

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .params import DFTParams
+from .params import ALParams, DFTParams, native_reference
 
 
 def _legacy_mace_models():
@@ -171,8 +171,8 @@ def resolve_pretrained_checkpoint(solver, model_name=None, *, allow_download=Fal
     return str(path.resolve())
 
 
-def pretrained_models(params_root):
-    """Collect distinct model requests from sampling and its default observer."""
+def pretrained_models(params_root, *, include_reference=False):
+    """Collect distinct model requests for sampling and optionally reference generation."""
     sections = [params_root.get("sampling", {}).get("solver", {})]
     if "ensemble" not in params_root:
         sections.extend(params_root.get("observer", {}).get("solver", []))
@@ -183,6 +183,11 @@ def pretrained_models(params_root):
             params = DFTParams.from_dict(section)
             if params.use_pretrained:
                 requests.append((solver, params.pretrained))
+    mlref = params_root.get("mlref", {})
+    if include_reference and native_reference(mlref):
+        params = ALParams.from_dict(mlref["solver"])
+        if params.use_pretrained:
+            requests.append((params.solver.lower(), params.pretrained))
     return list(dict.fromkeys(requests))
 
 

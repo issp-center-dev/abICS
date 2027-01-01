@@ -27,6 +27,36 @@ and put them into `~/opt/qe/pot`
 2. Put datafiles `DFT_DATA19` into `~/opt/openmx/`
 3. Invoke `do_openmpi.sh` or `do_mpich.sh`
 
+## SIGTERM during active learning
+
+Run these tests in a disposable copy of `tests/integration`. The fault tests
+clear previous calculation directories. Both use Open MPI and the ænet
+executables installed by `active_learn_aenet/install_aenet.sh`.
+
+The default CPU suite includes scenario 6, which uses a mock reference
+solver through libEnsemble. To run just this scenario from the copy, use
+
+```sh
+cd active_learn_aenet
+OMP_NUM_THREADS=1 python run_faults.py 6
+```
+
+Scenario 10 is opt-in. Allocate one CUDA GPU and follow the spinel tutorial
+to [set up TorchSim and FlashTP](../../examples/active_learning_umlp/docs/reference.md#batch-structures-with-torchsim).
+Make sure the SevenNet-Omni checkpoint is available locally. From the same
+`active_learn_aenet` directory, run
+
+```sh
+OMP_NUM_THREADS=1 TORCHDYNAMO_DISABLE=1 python run_faults.py 10
+```
+
+Both tests send SIGTERM to `abics_al` after each replica writes its third
+snapshot. They allow five seconds for the driver to log the start of shutdown,
+excluding MPI cleanup. This test threshold allows for scheduling delays on
+busy CI runners. The tests also fail if sampling finishes and records `MC0`
+in `ALloop.progress`. The GPU case checks for a delay observed when CUDA
+compilation changed the driver's signal handling during the reference step.
+
 ## MPI spawn finalization smoke test (no OpenMX required)
 
 From the repository root, using the MPI distribution linked to mpi4py:
@@ -39,3 +69,19 @@ This launches two groups of two MPI children via the shell wrapper and checks th
 they return from `MPI_Finalize()`. On Intel MPI set `I_MPI_SPAWN=on`; test
 first without asynchronous progress, then with `I_MPI_ASYNC_PROGRESS=1`
 if necessary. The external timeout also bounds the spawn call itself.
+
+## Integrated OpenMX launcher smoke test (no OpenMX executable required)
+
+From the repository root, install libEnsemble and use the MPI launcher for
+the installed MPI distribution:
+
+```sh
+python -m pip install libensemble
+timeout 180s python -m tests.integration.openmx.test_integrated_launcher
+```
+
+Two real libEnsemble workers launch a fixture-backed mock executable which
+checks the relative input argument and execution directory. Both in-place and
+scratch modes are exercised with two OpenMX input stages, recorded OpenMX
+output files, a completed-stage restart, and a zero-exit failure in an
+unmarked stage. This verifies launch and file handling, not SCF accuracy.

@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 from pymatgen.core import Structure
 
-from abics.applications.latgas_abinitio_interface.params import DFTParams
+from abics.applications.latgas_abinitio_interface.params import ALParams, DFTParams
 from abics.applications.latgas_abinitio_interface.util import backup_solver_inputs
 
 
@@ -86,13 +86,14 @@ class TestModelSelection(unittest.TestCase):
         from abics.applications.latgas_abinitio_interface import orb
         from abics.applications.latgas_abinitio_interface.base_solver import create_solver
 
-        for options, path, modern in (
-            ({"pretrained": "orb-v3-direct-inf-omat"}, "/cached/model", True),
-            ({"use_pretrained": False}, "base/deployed.ckpt", False),
-            ({"use_pretrained": False, "checkpoint": "local.ckpt"},
+        for params_class, options, path, modern in (
+            (ALParams, {"pretrained": "orb-v3-direct-inf-omat"}, "/cached/model", True),
+            (DFTParams, {"pretrained": "orb-v3-direct-inf-omat"}, "/cached/model", True),
+            (DFTParams, {"use_pretrained": False}, "base/deployed.ckpt", False),
+            (DFTParams, {"use_pretrained": False, "checkpoint": "local.ckpt"},
              str(Path.cwd() / "local.ckpt"), True),
         ):
-            params = DFTParams.from_dict({"type": "orb", "device": "cuda:1", **options})
+            params = params_class.from_dict({"type": "orb", "device": "cuda:1", **options})
             solver = create_solver("orb", params)
             args = (object(), object()) if modern else (object(),)
             loader = MagicMock(return_value=args if modern else args[0])
@@ -107,8 +108,36 @@ class TestModelSelection(unittest.TestCase):
                 else:
                     resolve.assert_not_called()
                 select.assert_called_once_with(params.pretrained or orb.DEFAULT_ORB_MODEL)
-                loader.assert_called_once_with(weights_path=path, device="cuda:1", compile=False)
+                precision = "float32-highest" if params_class is ALParams else "float32-high"
+                loader.assert_called_once_with(weights_path=path, device="cuda:1", precision=precision, compile=False)
                 module.ORBCalculator.assert_called_once_with(*args, device="cuda:1")
+
+    def test_independent_solver_accelerators(self):
+        from mpi4py import MPI
+        from abics.applications.latgas_abinitio_interface import ase_model, default_observer
+
+        def calculator(enable_flash=False, enable_oeq=False, enable_cueq=False, **kwargs):
+            return enable_flash, enable_oeq, enable_cueq
+
+        with patch.object(ase_model, "accelerator_versions", return_value={}):
+            for name, module, cls in wrappers():
+                if name == "chgnet":
+                    continue
+                seven = name == "sevennet"
+                factory = "SevenNetCalculator" if seven else "MACECalculator"
+                options = dict(type=name, device="cuda", use_pretrained=False, relax=False)
+                params = DFTParams.from_dict(dict(options, accelerator="flash" if seven else "cueq"))
+                with patch.object(module, factory, calculator):
+                    sampling = cls.create(params)
+                    sampling.input.from_directory(".")
+                    self.assertEqual(sampling.input.calculator, (seven, False, not seven))
+                    observer = dict(options, name="energy2", accelerator="oeq" if seven else "none")
+                    with patch.object(default_observer, "create_solver", side_effect=lambda _, p: cls.create(p)), \
+                            patch.object(default_observer, "Runner") as runner:
+                        default_observer.DefaultObserver(MPI.COMM_SELF, params={"solver": [observer]})
+                        obs = runner.call_args.kwargs["Solver"]
+                        obs.input.from_directory(".")
+                        self.assertEqual(obs.input.calculator, (False, seven, False))
 
     def test_named_models_and_package_defaults(self):
         names = {"sevennet": "7net-mf-0", "mace": "small", "chgnet": "r2scan"}
