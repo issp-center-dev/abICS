@@ -67,7 +67,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from abics import __version__
-from .params import native_reference, reference_batch_size
+from .params import DFTParams, native_reference, reference_batch_size
 from abics.applications.latgas_abinitio_interface import activelearn as al
 from abics.applications.latgas_abinitio_interface.activelearn_integrated import (
     IntegratedStepError,
@@ -649,8 +649,7 @@ def sampling_nprocs(params_root: dict) -> Tuple[int, int]:
     """``(nreplicas, nprocs)`` of abics_sampling: one rank per replica and ensemble member."""
     sampling = params_root["sampling"]
     nreplicas = int(sampling["nreplicas"])
-    base = sampling.get("solver", {}).get("base_input_dir", ["./baseinput"])
-    nensemble = len(base) if isinstance(base, list) else 1
+    nensemble = len(DFTParams.base_input_dirs(sampling.get("solver", {})))
     return nreplicas, nreplicas * nensemble
 
 

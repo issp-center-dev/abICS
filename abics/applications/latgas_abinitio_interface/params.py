@@ -114,6 +114,12 @@ class DFTParams:
         self.modal = None
         self.accelerator = None
 
+    @staticmethod
+    def base_input_dirs(d):
+        """Read the ensemble layout before rank-dependent solver validation."""
+        dirs = d.get("base_input_dir", ["./baseinput"])
+        return [dirs] if isinstance(dirs, str) else dirs
+
     @classmethod
     def from_dict(cls, d):
         """
@@ -130,12 +136,7 @@ class DFTParams:
             self
         """
         params = cls()
-        base_input_dir = d.get("base_input_dir", ["./baseinput"])
-        if isinstance(base_input_dir, str):
-            base_input_dir = [base_input_dir]
-        params.base_input_dir = base_input_dir = list(
-            map(lambda x: expand_path(x, os.getcwd()), base_input_dir)
-        )
+        params.base_input_dir = [expand_path(x, os.getcwd()) for x in cls.base_input_dirs(d)]
         params.solver = d["type"]
         params.solver_run_scheme = d.get("run_scheme", "function")
 
