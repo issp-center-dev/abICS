@@ -258,6 +258,11 @@ If evaluation stops, rerun the same command. If you moved a local checkpoint,
 update ``checkpoint`` and keep the other solver settings unchanged.
 abICS checks the file's SHA-256 digest and the calculation inputs against
 ``AL<n>/mlip.json``. The original checkpoint path is kept for reference.
+Before computing any remaining structures in the same step, abICS checks that
+the solver package, ASE and PyTorch versions match the recorded versions.
+If they differ, restore the original environment to resume. Older manifests
+remain usable with a warning for versions that were never recorded.
+
 Each configuration keeps its unperturbed ``initial.vasp`` and the actual solver
 input in ``baseinput0/input.json``.
 Incomplete results are recalculated from that input without a second perturbation.

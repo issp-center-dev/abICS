@@ -22,7 +22,8 @@ from ...util import expand_path, expand_cmd_path
 from .accelerator import select_accelerator
 
 
-MLIP_SOLVERS = ("sevennet", "mace", "chgnet", "orb")
+MLIP_PACKAGES = {"sevennet": "sevenn", "mace": "mace-torch", "chgnet": "chgnet", "orb": "orb-models"}
+MLIP_SOLVERS = tuple(MLIP_PACKAGES)
 
 
 def native_reference(mlref):

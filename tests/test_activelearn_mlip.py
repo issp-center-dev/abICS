@@ -1,5 +1,6 @@
 """Exercise native references without installing any ML packages."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -40,6 +41,7 @@ class TestNativeReferences(unittest.TestCase):
         self.solver.input.update_info_by_structure.side_effect = self.update
         self.solver.output.get_results.side_effect = lambda directory: (-7.5, self.seen[-1].copy())
         for obj, attr, value in (
+            (mlip, "version", Mock(return_value="1.0")),
             (mlip, "create_solver", Mock(return_value=self.solver)),
             (mlip, "resolve_pretrained_checkpoint", Mock(return_value=str(self.checkpoint))),
             (integrated, "launched_by_mpi", lambda: False),
@@ -293,6 +295,57 @@ class TestNativeReferences(unittest.TestCase):
         self.assertEqual(child.call_args.args[-1], "mlref")
         self.assertIsInstance(child.call_args.args[-2], driver.StageRecord)
 
+    def test_missing_package_metadata(self):
+        mlip.version.side_effect = ["1.0", "1.0", mlip.PackageNotFoundError("mace-torch")]
+        with self.assertRaisesRegex(ImportError, "version of mace-torch"):
+            self.step()
+        self.assertFalse(Path("AL0").exists())
+        mlip.version.side_effect = None
+        self.fail_second()
+        mlip.version.side_effect = ["1.0", mlip.PackageNotFoundError("torch")]
+        with self.assertRaisesRegex(integrated.ReferenceRestartError, "version of torch"):
+            self.step()
+
+    def test_restart_checks_package_versions_before_loading(self):
+        self.fail_second()
+        mlip.create_solver.reset_mock()
+        for package in ("ase", "torch", "mace-torch"):
+            mlip.version.side_effect = lambda name: "2.0" if name == package else "1.0"
+            with self.subTest(package=package), self.assertRaisesRegex(
+                integrated.ReferenceRestartError, f"Package {package} changed from 1.0 to 2.0"
+            ):
+                self.step()
+        mlip.create_solver.assert_not_called()
+        self.assertFalse(Path("ALloop.progress").exists())
+        mlip.version.side_effect = None
+        self.step()
+        self.assertEqual(len(self.seen), 3)
+        Path("ALloop.progress").unlink()
+        mlip.version.side_effect = AssertionError("All results are already available")
+        self.step()
+
+    def test_legacy_manifest_preserves_completed_results_and_other_checks(self):
+        write = mlip._write_json
+
+        def legacy_write(path, data):
+            if path.name == "mlip.json":
+                data.pop("versions")
+            write(path, data)
+
+        with patch.object(mlip, "_write_json", legacy_write):
+            self.fail_second()
+        path = Path("AL0/mlip.json")
+        original = path.read_bytes()
+        self.options["fmax"] = 0.08
+        with self.assertRaisesRegex(integrated.ReferenceRestartError, "fmax changed"):
+            self.step()
+        del self.options["fmax"]
+        with self.assertLogs("main", level="WARNING") as log:
+            self.step()
+        self.assertIn("no package version record", " ".join(log.output))
+        self.assertEqual(len(self.seen), 3)
+        self.assertEqual(path.read_bytes(), original)
+
     def test_ase_restart_checks_accelerator_version(self):
         self.options.update(device="cuda", accelerator="cueq")
         with patch.object(mlip, "accelerator_versions", return_value={"cuequivariance": "1"}) as versions:
@@ -446,6 +499,11 @@ class TestNativeReferences(unittest.TestCase):
         self.assertFalse(Path("AL0/0/energy_corr.dat").exists())
         marker = Path("AL0/0/input1/baseinput0") / integrated.DONE_MARKER
         self.assertEqual(list(Path("AL0").rglob(integrated.DONE_MARKER)), [marker])
+        versions = json.loads(Path("AL0/mlip.json").read_text())["versions"]
+        self.assertEqual(versions, {"ase": "1.0", "torch": "1.0"})
+        with patch.object(mlip, "version", return_value="2.0"):
+            with self.assertRaisesRegex(integrated.ReferenceRestartError, "Package torch changed"):
+                self.step()
         moved = self.checkpoint.rename("relocated.model")
         mlip.resolve_pretrained_checkpoint.return_value = str(moved)
         del ref["batch"]

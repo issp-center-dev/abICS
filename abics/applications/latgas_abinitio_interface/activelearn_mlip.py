@@ -9,6 +9,7 @@ import logging
 import os
 import sys
 from contextlib import redirect_stdout
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +20,7 @@ from . import activelearn as al
 from .activelearn_integrated import DONE_MARKER, ReferenceRestartError, TaskResult
 from .accelerator import accelerator_versions
 from .base_solver import create_solver
+from .params import MLIP_PACKAGES
 from .pretrained import resolve_pretrained_checkpoint
 
 logger = logging.getLogger("main")
@@ -75,8 +77,8 @@ def _restart_error(aldir, changes):
     return ReferenceRestartError(
         f"Cannot resume the reference calculation in {aldir.name}.\n\n"
         f"{details}\n\n"
-        "Restore the original files and settings to resume, or start a new calculation\n"
-        "in a separate directory."
+        "Restore the original files, settings and package versions to resume,\n"
+        "or start a new calculation in a separate directory."
     )
 
 
@@ -149,6 +151,9 @@ class MLIPReferences:
             self.settings["model"]["batch"] = self.batch.info
         elif params.accelerator:
             self.settings["model"]["accelerator"] = accelerator_versions(params)
+        # Check dependencies before preparing a new AL directory. A fully cached
+        # restart can still collect its results without loading the solver.
+        self.versions = None if self.aldir.is_dir() else self._versions()
         self.solver = None
 
     def close(self):
@@ -206,8 +211,26 @@ class MLIPReferences:
             inputs[f"{task.replica}/{task.index}"] = entry
         return dict(self.settings, inputs=inputs)
 
+    def _versions(self):
+        packages = ["ase", "torch"]
+        # TorchSim already records the solver version in model.batch.
+        if not self.batch:
+            packages.append(MLIP_PACKAGES[self.params.solver.lower()])
+        versions = {}
+        for name in packages:
+            try:
+                versions[name] = version(name)
+            except PackageNotFoundError as exc:
+                message = f"Cannot determine the version of {name}. Check the package installation."
+                if self.aldir.is_dir():
+                    raise _restart_error(self.aldir, [message]) from exc
+                raise ImportError(message) from exc
+        return versions
+
     def save_manifest(self, tasks):
-        _write_json(self.aldir / "mlip.json", self._manifest(tasks))
+        manifest = self._manifest(tasks)
+        manifest["versions"] = self.versions
+        _write_json(self.aldir / "mlip.json", manifest)
 
     def _restart_changes(self, previous, current, tasks):
         """Explain mismatches without printing file digests or batches of coordinates."""
@@ -259,6 +282,11 @@ class MLIPReferences:
             raise _restart_error(self.aldir, [invalid]) from exc
         if not isinstance(recorded, dict):
             raise _restart_error(self.aldir, [invalid])
+        # Only check these packages if we have to calculate more structures.
+        # Older manifests have no versions field. Keep their completion markers valid.
+        if "versions" in recorded and not isinstance(recorded["versions"], dict):
+            raise _restart_error(self.aldir, [invalid])
+        versions = recorded.pop("versions", None)
         previous = _restart_identity(recorded)
         if previous != current:
             try:
@@ -267,7 +295,22 @@ class MLIPReferences:
                 raise _restart_error(self.aldir, [invalid]) from exc
             raise _restart_error(self.aldir, changes or [invalid])
         # Existing completion markers refer to the original file, including its paths.
-        return _digest(manifest)
+        return _digest(manifest), versions
+
+    def _check_versions(self, previous):
+        if previous is None:
+            logger.warning("%s/mlip.json has no package version record. "
+                           "Resuming without checking unrecorded versions.", self.aldir.name)
+            return
+        current = self.versions or self._versions()
+        if previous != current:
+            changes = [
+                f"Package {name} changed from {previous.get(name, 'unrecorded')} "
+                f"to {current.get(name, 'unused')}."
+                for name in sorted(previous.keys() | current.keys())
+                if previous.get(name) != current.get(name)
+            ]
+            raise _restart_error(self.aldir, changes)
 
     def _load(self):
         if self.batch:
@@ -356,7 +399,7 @@ class MLIPReferences:
 
     def evaluate(self, tasks, retries):
         """Reuse verified results, then group pending inputs in original task order."""
-        manifest_id = self._check_restart(tasks)
+        manifest_id, versions = self._check_restart(tasks)
         results = [TaskResult(t.replica, t.index, "pending") for t in tasks]
         pending = []
         for i, task in enumerate(tasks):
@@ -367,6 +410,7 @@ class MLIPReferences:
                 self._finish(task, saved, results[i], manifest_id)
         if not pending:
             return results
+        self._check_versions(versions)
         self._load()
         if self.batch:
             self.batch.stats.update(size=self.batch_size, splits=0, retries=0)

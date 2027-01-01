@@ -13,6 +13,7 @@ from torch_sim.optimizers import (
 from torch_sim.optimizers.cell_filters import CellFilter
 
 from .accelerator import accelerator_versions, build_calculator
+from .params import MLIP_PACKAGES
 
 
 def _orb_model(model, pretrained, device, dtype):
@@ -54,17 +55,18 @@ class TorchSimBatch:
 
             self.adapter = SevenNetModel
             self.options = dict(device=params.device, modal=params.modal)
-            package, precision = "sevenn", "float32"
+            precision = "float32"
         elif params.solver.lower() == "orb":
             self.adapter = _orb_model
             self.options = dict(pretrained=params.pretrained, device=device, dtype=torch.float32)
-            package, precision = "orb-models", "float32"
+            precision = "float32"
         else:
             from torch_sim.models.mace import MaceModel
 
             self.adapter = MaceModel
             self.options = dict(device=device, dtype=torch.float64)
-            package, precision = "mace-torch", "float64"
+            precision = "float64"
+        package = MLIP_PACKAGES[params.solver.lower()]
         self.info = {"backend": "torchsim", "version": version("torch-sim-atomistic"),
                      package: version(package), "dtype": precision}
         self.info.update(accelerator_versions(params))

@@ -175,8 +175,9 @@ as in the main guide.
 | `AL1/parity.png` | Predictions versus references for the first model, if Matplotlib is available |
 | `al_summary.dat` | Errors across reference steps with a preceding model |
 
-Keep the reference model, relaxation settings, backend (ASE or TorchSim)
-and accelerator the same across cycles. See [Resume or extend the run](../README.md#resume-or-extend-the-run).
+Keep the reference model, relaxation settings, backend (ASE or TorchSim),
+accelerator and package versions the same across cycles.
+See [Resume or extend the run](../README.md#resume-or-extend-the-run).
 
 ## Evaluate the second model
 
