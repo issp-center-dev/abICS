@@ -23,6 +23,9 @@ ASE (Atomic Simulation Environment) relaxes one structure at a time.
 The [detailed reference](docs/reference.md) covers CPU execution, other
 potentials and optional GPU acceleration with TorchSim.
 
+For a larger cell, see the [192-cation spinel example](spinel192/README.md)
+with TorchSim, cuEquivariance and 300 configurations per reference step.
+
 ## 1. Prepare your computer
 
 You need Git, MPI (to run eight sampling processes), CMake, a Fortran compiler,

@@ -20,6 +20,9 @@ ASE（Atomic Simulation Environment）で構造を1つずつ緩和します。
 CPUでの実行、別のポテンシャルの利用、TorchSimで複数の構造をまとめて計算する方法は
 [詳細ガイド](docs/reference.ja.md)にまとめています。
 
+より大きな系を扱う[陽イオン192個のスピネルの例](spinel192/README.ja.md)では、
+TorchSimとcuEquivarianceを使って、参照計算1回につき300配置を緩和します。
+
 ## 1. 計算機を準備する
 
 Git、MPI（8プロセスでサンプリングするため）、CMake、Fortranコンパイラ、BLAS/LAPACK

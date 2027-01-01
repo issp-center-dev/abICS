@@ -59,6 +59,26 @@ class TestUmlpInputs(unittest.TestCase):
         self.assertEqual(config['sampling']['solver']['type'], 'aenet')
         self.assertEqual(config['observer']['solver'][0]['function'], 'calc_DOI.calc_DOI')
 
+    def test_spinel192_workflow(self):
+        from abics.applications.latgas_abinitio_interface.al_driver import DriverParams, sampling_nprocs
+        from abics.applications.latgas_abinitio_interface.params import ALParams, reference_batch_size
+
+        config = toml.load(EXAMPLE / 'spinel192/input.toml')
+        driver = DriverParams.from_dict(config['al'])
+        self.assertEqual(driver.max_iterations, 1)
+        self.assertTrue(driver.evaluate_final_model)
+        self.assertEqual(sampling_nprocs(config), (15, 15))
+        ref = config['mlref']
+        self.assertEqual(ref['nreplicas'], config['sampling']['nreplicas'])
+        self.assertEqual(ref['nreplicas'] * ref['ndata'], 300)
+        self.assertEqual(reference_batch_size(ref), 4)
+        solver = ALParams.from_dict(ref['solver'])
+        self.assertEqual((solver.pretrained, solver.modal, solver.accelerator), ('7net-omni', 'mpa', 'cueq'))
+        self.assertEqual([s.optimizer for s in solver.relaxation_stages], ['FIRE', 'LBFGS'])
+        self.assertEqual(config['config']['supercell'], [2, 2, 2])
+        groups = config['config']['defect_structure'][0]['groups']
+        self.assertEqual({g['name']: g['num'] for g in groups}, {'Al': 128, 'Mg': 64})
+
     def test_standalone_uses_same_spinel(self):
         config = toml.load(EXAMPLE / 'input.toml')
         standalone = toml.load(EXAMPLE / 'standalone/input.toml')
@@ -84,6 +104,22 @@ class TestUmlpObserver(unittest.TestCase):
             structure.replace(i, 'Al')
             structure.replace(j, 'Mg')
         self.assertEqual(observer.calc_DOI(structure), 1.0)
+
+    def test_spinel192_doi(self):
+        config = toml.load(EXAMPLE / 'spinel192/input.toml')
+        module, function = config['observer']['solver'][0]['function'].split('.')
+        observer = load_module('spinel192_observer', module + '.py')
+        doi = getattr(observer, function)
+        structure = Structure.from_file(EXAMPLE / 'MgAl2O4.vasp') * config['config']['supercell']
+        self.assertEqual(len(structure), 448)
+        self.assertEqual(doi(structure), 0.0)
+        mg = structure.indices_from_symbol('Mg')
+        al = structure.indices_from_symbol('Al')
+        for n, (i, j) in enumerate(zip(mg, al), 1):
+            structure.replace(i, 'Al')
+            structure.replace(j, 'Mg')
+            if n in (1, 32, 64):
+                self.assertEqual(doi(structure), n / 64)
 
 
 # The example uses zip(strict=True), available from Python 3.10.
