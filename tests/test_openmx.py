@@ -125,7 +125,7 @@ class TestOpenMX(unittest.TestCase):
                 (run / name).touch()
             self.solver.input.prepare_run(tmp)
             # A solver reporting success without generating output.
-            subprocess.run(["/bin/true"], cwd=tmp, check=True)
+            subprocess.run([shutil.which("true")], cwd=tmp, check=True)
             with self.assertRaisesRegex(RuntimeError, "did not produce"):
                 self.solver.input.validate_run(tmp)
             with self.assertRaises(FileNotFoundError):
@@ -147,7 +147,7 @@ class TestOpenMX(unittest.TestCase):
         )
 
         self.solver.input.from_directory(os.path.join(self.datadir, "baseinput"))
-        runner = RunMpispawnWrapper("/bin/true", 1, 1, MPI.COMM_SELF)
+        runner = RunMpispawnWrapper(shutil.which("true"), 1, 1, MPI.COMM_SELF)
         with tempfile.TemporaryDirectory() as tmp:
             for name in ("Al.out", "Al.dat#", "Al.xyz"):
                 shutil.copyfile(Path(self.datadir) / "output" / name, Path(tmp) / name)
