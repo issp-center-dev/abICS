@@ -185,9 +185,14 @@ MPI_LAUNCHER_VARIABLES = (
 )
 
 
+def mpi_launcher_environment() -> dict[str, str]:
+    """Return only the MPI rank and size variables present in this process."""
+    return {name: os.environ[name] for name in MPI_LAUNCHER_VARIABLES if name in os.environ}
+
+
 def launched_by_mpi() -> bool:
     """Detect an MPI launcher, even for one rank, without initializing MPI."""
-    return any(var in os.environ for var in MPI_LAUNCHER_VARIABLES)
+    return bool(mpi_launcher_environment())
 
 
 def exists_on_all_nodes(comm, path, check_interval=1, max_wait=30):

@@ -8,7 +8,7 @@ from abics.applications.latgas_abinitio_interface.pretrained import (
     pretrained_models,
     resolve_pretrained_checkpoint,
 )
-from abics.util import launched_by_mpi
+from abics.util import mpi_launcher_environment
 
 
 def main(argv=None):
@@ -20,8 +20,14 @@ def main(argv=None):
     parser.add_argument("model", nargs="?", help="model name (default: solver default)")
     args = parser.parse_args(argv)
 
-    if launched_by_mpi():
-        parser.error("Run abics_download_model once without mpiexec.")
+    launcher = mpi_launcher_environment()
+    if launcher:
+        indicators = ", ".join(f"{name}={value}" for name, value in launcher.items())
+        parser.error(
+            f"MPI launcher environment detected ({indicators}).\n"
+            "Run abics_download_model once from a regular shell,\n"
+            "outside mpiexec, mpirun, or an MPI-enabled srun session."
+        )
     try:
         if args.source.lower() in ("mace", "sevennet", "chgnet", "orb"):
             requests = [(args.source.lower(), args.model)]
