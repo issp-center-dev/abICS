@@ -1,6 +1,7 @@
 """Check offline model selection and the explicit download command without ML packages."""
 
 import io
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from abics.applications.latgas_abinitio_interface.pretrained import (
     resolve_pretrained_checkpoint as resolve,
 )
 from abics.scripts import download_model
+from abics.util import launched_by_mpi
 
 
 class TestPretrainedModels(unittest.TestCase):
@@ -132,9 +134,36 @@ class TestPretrainedModels(unittest.TestCase):
             path.write_bytes(b"x")
             self.assertEqual(resolve("chgnet", "r2scan"), str(path))
 
+    @patch.dict(sys.modules, {"mpi4py": None})
+    @patch.object(download_model, "resolve_pretrained_checkpoint")
+    def test_command_rejects_mpi_launch_before_download(self, lookup):
+        for env in (
+            {"OMPI_COMM_WORLD_SIZE": "1"},
+            {"PMI_SIZE": "2"},
+            {"SLURM_JOB_ID": "123", "PMIX_RANK": "0"},
+            {"SLURM_JOB_ID": "123", "PMI_SIZE": "1", "PMI_RANK": "0"},
+        ):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True):
+                self.assertTrue(launched_by_mpi())
+                stderr = io.StringIO()
+                with patch("sys.stderr", stderr), self.assertRaises(SystemExit) as error:
+                    download_model.main(["sevennet"])
+                self.assertEqual(error.exception.code, 2)
+                message = stderr.getvalue()
+                for name, value in env.items():
+                    if name != "SLURM_JOB_ID":
+                        self.assertIn(f"{name}={value}", message)
+                self.assertNotIn("SLURM_JOB_ID", message)
+                self.assertIn("Run abics_download_model once from a regular shell", message)
+                self.assertIn("outside mpiexec, mpirun, or an MPI-enabled srun session", message)
+        lookup.assert_not_called()
+
+    @patch.dict(sys.modules, {"mpi4py": None})
+    @patch.dict(os.environ, {"SLURM_JOB_ID": "123"}, clear=True)
     @patch("sys.stdout", new_callable=io.StringIO)
     @patch.object(download_model, "resolve_pretrained_checkpoint", return_value="/cache/model")
     def test_command_by_name_and_input(self, lookup, output):
+        self.assertFalse(launched_by_mpi())
         download_model.main(["sevennet", "7net-omat"])
         lookup.assert_called_once_with("sevennet", "7net-omat", allow_download=True)
         self.assertIn("/cache/model", output.getvalue())

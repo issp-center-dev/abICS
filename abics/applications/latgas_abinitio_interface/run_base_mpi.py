@@ -635,21 +635,18 @@ class RunFunction(Run):
         solverinput.write_input(output_dir=output_dir)
         cwd = os.getcwd()
         os.chdir(output_dir)
-        args = solverinput.cl_args(self.nprocs, self.nthreads, output_dir)
-        to_rerun = False
-        with open(os.path.join(output_dir, "stdout"), "w") as fi:
-            try:
-                self.path_to_solver(fi, *args)
-            except RuntimeError as e:
-                if rerun > 0:
-                    to_rerun = True
-                else:
-                    raise
-        if to_rerun:
-            self.submit(solver_name, solverinput, output_dir, rerun - 1)
-
-        os.chdir(cwd)
-        return 0
+        try:
+            args = solverinput.cl_args(self.nprocs, self.nthreads, output_dir)
+            with open(os.path.join(output_dir, "stdout"), "w") as fi:
+                try:
+                    self.path_to_solver(fi, *args)
+                    return 0
+                except RuntimeError:
+                    if rerun <= 0:
+                        raise
+        finally:
+            os.chdir(cwd)
+        return self.submit(solver_name, solverinput, output_dir, rerun - 1)
 
 
 ## Runners ##################################
@@ -766,6 +763,19 @@ class Runner:
             raise ValueError(msg)
         self.perturb = perturb
 
+    @staticmethod
+    def _abort(message, output_dir, error):
+        # Otherwise the remaining replicas may wait forever in their next collective.
+        detail = str(error)
+        if str(output_dir) not in detail:
+            detail = f"{output_dir}: {detail}"
+        print(
+            f"ERROR: rank {MPI.COMM_WORLD.Get_rank()}: {message}: {detail}",
+            file=sys.stderr,
+            flush=True,
+        )
+        MPI.COMM_WORLD.Abort(1)
+
     def submit(self, structure, output_dir):
         """
         Run a solver program and return results
@@ -792,20 +802,16 @@ class Runner:
             if output_dir[0] == "/":
                 output_dir = output_dir[1:]
             output_dir = os.path.join(self.tmpdir.name, output_dir)
-        self.run.submit(self.solver_name, solverinput, output_dir)
+        try:
+            self.run.submit(self.solver_name, solverinput, output_dir)
+        except Exception as e:
+            if MPI.COMM_WORLD.Get_size() > 1:
+                self._abort(f"{self.solver_name} failed", output_dir, e)
+            raise
         try:
             results = self.output.get_results(output_dir)
         except Exception as e:
-            # Name the run, then abort the whole MPI job: an exception (like the exit()
-            # the parsers used to call) would end only this rank, and the other ranks
-            # would wait forever in their next collective.
-            detail = str(e) if output_dir in str(e) else f"{output_dir}: {e}"
-            print(
-                f"ERROR: rank {MPI.COMM_WORLD.Get_rank()}: the solver output could not be read: {detail}",
-                file=sys.stderr,
-                flush=True,
-            )
-            MPI.COMM_WORLD.Abort(1)
+            self._abort("the solver output could not be read", output_dir, e)
             raise
         return float(results.energy), results.structure
 
